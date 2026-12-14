@@ -1,8 +1,8 @@
 diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-index 8572b5f..725a366 100644
+index 53f1eb6..5c7ff5c 100644
 --- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
 +++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-@@ -925,6 +925,15 @@ impl UiPresentationRuntime {
+@@ -927,6 +927,15 @@ impl UiPresentationRuntime {
          self.engine.as_deref()
      }
  
@@ -34,7 +34,7 @@ index d6d78c0..a2c57de 100644
      // Action and custom forms open through the screen's content factory, so a
      // pack's screen override applies; the bare template is the fallback.
 diff --git a/crates/ui-engine/src/engine.rs b/crates/ui-engine/src/engine.rs
-index a42d8bb..eed56e8 100644
+index 7b8f507..b471c62 100644
 --- a/crates/ui-engine/src/engine.rs
 +++ b/crates/ui-engine/src/engine.rs
 @@ -84,6 +84,8 @@ pub struct FormEngine {

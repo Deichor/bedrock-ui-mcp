@@ -4,8 +4,12 @@ import base64
 import io
 import json
 import os
+import random
 import shutil
 import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import anyio
@@ -119,6 +123,53 @@ def test_a_form_does_not_go_on_with_the_animations_of_the_one_before(tmp_path):
     first, second = (json.loads((out / "pc-1080p" / f"{n}.json").read_text(encoding="utf-8"))["texts"][0]["box"]
                      for n in ("first", "second"))
     assert first == second and 40 < first[1] - 51 < 70
+
+
+@pytest.fixture
+def slow_image():
+    """The URL of an 80x80 red picture that takes a moment to download."""
+    body = io.BytesIO()
+    Image.new("RGB", (80, 80), (200, 30, 30)).save(body, "PNG")
+
+    class Server(BaseHTTPRequestHandler):
+        def do_GET(self):
+            time.sleep(0.7)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body.getvalue())
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/face.png"
+    server.shutdown()
+
+
+def test_a_picture_does_not_depend_on_the_forms_before_it(slow_image, tmp_path):
+    # The first form starts the download and the later ones have it at once, so their textures land on
+    # other spots of the atlas. An icon drawn at half its size shows that: every pixel centre is on the
+    # edge between two texels, and a rounding error picks the other one. Powers of two hide such errors.
+    pack, forms, out = tmp_path / "pack", tmp_path / "forms", tmp_path / "out"
+    shutil.copytree(PACK, pack)
+    noise = random.Random(1).randbytes(136 * 136 * 3)
+    Image.frombytes("RGB", (136, 136), noise).save(pack / "textures/ui/harbor/coin.png")
+    ui = pack / "ui/server_form.json"
+    text = ui.read_text(encoding="utf-8")
+    assert '"size": [16, 16]' in text
+    ui.write_text(text.replace('"size": [16, 16]', '"size": [17, 17]'), encoding="utf-8")
+    form = json.loads((FORMS / "harbor.json").read_text(encoding="utf-8"))
+    form["form"]["buttons"][0]["image"] = {"type": "url", "data": slow_image}
+    forms.mkdir()
+    for name in ("a", "b", "c"):
+        (forms / f"{name}.json").write_text(json.dumps(form), encoding="utf-8")
+    ok("render_forms", forms=str(forms), packs=[str(pack)], out=str(out), sizes=["pc-1080p", "android"])
+    for size in ("pc-1080p", "android"):
+        pictures = [Image.open(out / size / f"{name}.png").convert("RGB") for name in ("a", "b", "c")]
+        for picture in pictures:
+            assert (200, 30, 30) in {color for _, color in picture.getcolors(1 << 24)}
+        assert pictures[0].tobytes() == pictures[1].tobytes() == pictures[2].tobytes()
 
 
 def test_a_rule_can_be_switched_off(broken_pack, tmp_path):

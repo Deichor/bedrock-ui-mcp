@@ -10,8 +10,10 @@ use client_ui::ui_runtime::{SequencedUiEvent, UiRuntime};
 use image::RgbaImage;
 use player_state::PlayerState;
 use protocol::WorldEvent;
+use serde_json::Value;
 use ui::{DpiScale, UiNode, UiVisual};
 use ui_engine::frame::EngineFrame;
+use ui_engine::sources::RemoteImage;
 
 use crate::fonts::{self, SmoothFont};
 use crate::packs::{self, Pack};
@@ -28,6 +30,8 @@ pub struct Client {
     form_id: u32,
     sequence: u64,
     empty: Option<RgbaImage>,
+    /// The open form's images that are downloaded.
+    urls: Vec<String>,
     server_pack: ServerUiPack,
 }
 
@@ -55,7 +59,17 @@ impl Client {
         let mut runtime = pack_harness::menu_runtime();
         runtime.set_session_glyphs(Some(fonts::glyphs(packs, smooth)));
         let (player, pixels) = (PlayerState::new(1), screen.pixels);
-        Ok(Self { runtime, presentation, player, pixels, form_id: 100, sequence: 0, empty: None, server_pack })
+        Ok(Self {
+            runtime,
+            presentation,
+            player,
+            pixels,
+            form_id: 100,
+            sequence: 0,
+            empty: None,
+            urls: Vec::new(),
+            server_pack,
+        })
     }
 
     /// Opens a form on a fresh session, keeping the loaded packs.
@@ -65,6 +79,8 @@ impl Client {
         self.runtime.set_session_glyphs(Some(glyphs));
         self.player = PlayerState::new(1);
         self.restart_animations();
+        self.urls.clear();
+        image_urls(&serde_json::from_str(form_json).map_err(|e| e.to_string())?, &mut self.urls);
         self.form_id += 1;
         self.sequence += 1;
         let packet = protocol::test_support::packets::modal_form_request_packet(self.form_id, form_json);
@@ -122,6 +138,22 @@ impl Client {
         }
     }
 
+    /// The open form's images in the download state `wanted`.
+    fn downloads(&self, wanted: RemoteImage) -> Vec<&str> {
+        let Some(engine) = self.presentation.form_engine() else { return Vec::new() };
+        let state = |url: &str| engine.textures.remote.state(url);
+        self.urls.iter().map(String::as_str).filter(|url| state(url) == wanted).collect()
+    }
+
+    /// The open form's images that could not be downloaded.
+    pub fn failed_downloads(&self) -> Vec<&str> {
+        self.downloads(RemoteImage::Failed)
+    }
+
+    fn textures_settled(&self) -> bool {
+        self.downloads(RemoteImage::Loading).is_empty() && self.presentation.textures_settled()
+    }
+
     /// The open form at `SETTLE_MS`, with its textures loaded and its entrance played.
     pub fn settled(&mut self) -> Result<RgbaImage, String> {
         self.warm()?;
@@ -142,7 +174,7 @@ impl Client {
             let mut quiet = true;
             for step in 0..=STEPS {
                 self.build(step * Self::SETTLE_MS / STEPS)?;
-                while !self.presentation.textures_settled() && Instant::now() < deadline {
+                while !self.textures_settled() && Instant::now() < deadline {
                     quiet = false;
                     std::thread::sleep(Duration::from_millis(1));
                     self.build(step * Self::SETTLE_MS / STEPS)?;
@@ -194,6 +226,20 @@ impl Client {
         let frame = self.layout()?;
         let side = |i: usize| f64::from((self.pixels[i] as f32 - 2.0 * frame.origin[i]) / frame.scale);
         Some(([side(0), side(1)], frame.scale))
+    }
+}
+
+/// Collects the `data` of every `{"type": "url", "data": "https://..."}`.
+fn image_urls(json: &Value, urls: &mut Vec<String>) {
+    match json {
+        Value::Array(items) => items.iter().for_each(|item| image_urls(item, urls)),
+        Value::Object(fields) => {
+            if let ("url", Some(url)) = (json["type"].as_str().unwrap_or_default(), json["data"].as_str()) {
+                urls.push(url.to_owned());
+            }
+            fields.values().for_each(|value| image_urls(value, urls));
+        }
+        _ => {}
     }
 }
 

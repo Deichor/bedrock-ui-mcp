@@ -20,6 +20,8 @@ them and `interact` takes them as targets.
 {"ids": ["sail", "trade"], "form": {"type": "form", "...": "..."}}
 ```
 
+Images named by URL (`"type": "url"`) are downloaded, as in the game.
+
 For `render_forms`, put one such file per form in a folder; the file name is the form's name.
 
 **Sizes** are `pc-1080p`, `pc-1440p`, `pc-4k`, `android` (2400x1080), `iphone` (2532x1170), any
@@ -76,7 +78,7 @@ Boxes are `[x, y, width, height]` in GUI px.
 |---|---|
 | `screen` | size in pixels and GUI px, GUI scale |
 | `texts` | every label: text, box, line count, top and bottom of each line's ink |
-| `textures.missing` | textures no pack has; they are drawn white |
+| `textures.missing` | textures no pack has, drawn white, and image URLs that could not be downloaded |
 | `controls` | `bound`: controls after bindings, `drawn`: things drawn. Compare between your own builds |
 | `tappable` | buttons, toggles, sliders, inputs and scroll areas, with the form index they belong to |
 | `rules` | the retail rules that were on, and what they changed in your packs |
