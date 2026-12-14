@@ -18,6 +18,9 @@ const ENCRYPTED_MAGIC: [u8; 4] = [0xFC, 0xB9, 0xCF, 0x9B];
 impl Pack {
     pub fn load(path: &Path) -> Result<Self, String> {
         let named = |e: String| format!("pack {}: {e}", path.display());
+        if !path.exists() {
+            return Err(named("no such file or folder".into()));
+        }
         let files = if path.is_dir() { from_dir(path) } else { from_zip(path) }.map_err(named)?;
         let files = rooted(files).map_err(named)?;
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
@@ -64,7 +67,10 @@ fn rooted(files: BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>,
     }
     let is_root = |prefix: &str| {
         files.contains_key(&format!("{prefix}manifest.json"))
-            || files.keys().filter_map(|k| k.strip_prefix(prefix)).any(|k| KNOWN_FOLDERS.iter().any(|f| k.starts_with(f)))
+            || files
+                .keys()
+                .filter_map(|k| k.strip_prefix(prefix))
+                .any(|k| KNOWN_FOLDERS.iter().any(|f| k.starts_with(f)))
     };
     if is_root("") {
         return Ok(files);
@@ -72,7 +78,9 @@ fn rooted(files: BTreeMap<String, Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>,
     let folders: BTreeSet<String> = files.keys().filter_map(|k| Some(format!("{}/", k.split_once('/')?.0))).collect();
     let roots: Vec<String> = folders.into_iter().filter(|f| is_root(f)).collect();
     match roots.as_slice() {
-        [root] => Ok(files.into_iter().filter_map(|(k, v)| Some((k.strip_prefix(root.as_str())?.to_owned(), v))).collect()),
+        [root] => {
+            Ok(files.into_iter().filter_map(|(k, v)| Some((k.strip_prefix(root.as_str())?.to_owned(), v))).collect())
+        }
         [] => Err("no manifest.json, ui, textures or font folder in it".into()),
         many => Err(format!("holds {} packs; pass them one by one", many.len())),
     }

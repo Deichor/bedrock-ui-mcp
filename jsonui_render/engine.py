@@ -54,11 +54,14 @@ def _common(packs: Iterable[str], rules: str, out: Path) -> list[str]:
 
 
 def render(forms: Iterable[str], packs: Iterable[str], out: Path, sizes: Iterable[str],
-           rules: str = "all", only: Iterable[str] = (), on_line: Callable[[dict], None] = lambda _: None) -> list[dict]:
+           rules: str = "all", only: Iterable[str] = (), control: str = "",
+           props: dict | None = None, on_line: Callable[[dict], None] = lambda _: None) -> list[dict]:
     args = ["render", *_common(packs, rules, out)]
     args += [a for f in forms for a in ("--form", f)]
     args += [a for s in sizes for a in ("--size", s)]
     args += [a for o in only for a in ("--only", o)]
+    if control:
+        args += ["--control", control, "--props", json.dumps(props or {})]
     return run(args, on_line)
 
 
@@ -69,6 +72,12 @@ def interact(form: str, packs: Iterable[str], out: Path, actions: Iterable[str],
     if touch:
         args.append("--touch")
     return run(args)[-1]
+
+
+def controls(packs: Iterable[str], contains: str = "", vanilla: bool = False) -> dict:
+    """`{"controls": [{name, type, base}], "notes": [...]}`."""
+    args = ["controls", *(a for p in packs for a in ("--pack", p)), "--filter", contains]
+    return run(args + (["--vanilla"] if vanilla else []))[-1]
 
 
 def rules() -> list[dict]:

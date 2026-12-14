@@ -17,6 +17,8 @@ pub struct Scene {
     pub packs: Vec<Pack>,
     pub rules: Rules,
     pub hits: Vec<Hit>,
+    /// Pack files the engine skipped or could not read.
+    pub notes: Vec<String>,
 }
 
 impl Scene {
@@ -25,7 +27,9 @@ impl Scene {
     }
 
     fn report(&self, client: &Client, form: &Form, screen: &Screen) -> Value {
-        report::form(client, form, screen, &self.rules, &self.hits)
+        let mut report = report::form(client, form, screen, &self.rules, &self.hits);
+        report["pack_notes"] = json!(self.notes);
+        report
     }
 }
 

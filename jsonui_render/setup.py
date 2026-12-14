@@ -191,7 +191,7 @@ def copy_engine(source: Path, target: Path) -> None:
             path.write_bytes(data)
 
 
-def build(cache: Cache, run: Runner, jobs: int | None) -> None:
+def build(cache: Cache, run: Runner, jobs: int | None, test: bool = False) -> None:
     seen = 0
 
     def on_line(line: str) -> None:
@@ -200,13 +200,30 @@ def build(cache: Cache, run: Runner, jobs: int | None) -> None:
             seen += 1
             run.progress("build", f"{seen} crates so far, now {line.split()[1]}")
 
-    args = ["cargo", "build", "-p", "asset-compiler", "--bin", "assetc", "-p", "jsonui-render", "--bin", "jsonui-render"]
+    crates = ["-p", "asset-compiler", "--bin", "assetc", "-p", "jsonui-render", "--bin", "jsonui-render"]
+    limit = ["-j", str(jobs)] if jobs else []
     # line tables only help debugging the engine, and cost gigabytes
     env = {"CARGO_TARGET_DIR": str(cache.build), "CARGO_BUILD_BUILD_DIR": str(cache.build),
            "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_INCREMENTAL": "0", "CARGO_TERM_COLOR": "never"}
-    run(args + (["-j", str(jobs)] if jobs else []), "Building the engine", cwd=cache.checkout, env=env, on_line=on_line)
-    cache.binary.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(cache.build / "debug" / exe("jsonui-render"), cache.binary)
+    run(["cargo", "build", *crates, *limit], "Building the engine", cwd=cache.checkout, env=env, on_line=on_line)
+    if test:
+        run.progress("build", "the engine's own tests")
+        run(["cargo", "test", "-p", "jsonui-render", *limit], "The engine's tests", cwd=cache.checkout, env=env,
+            on_line=lambda line: run.progress("build", line) if line.startswith("test ") else None)
+    install(cache.build / "debug" / exe("jsonui-render"), cache.binary)
+
+
+def install(built: Path, binary: Path) -> None:
+    """Replaces the engine even while the old one runs: Windows lets it be renamed, not overwritten."""
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    for old in binary.parent.glob("*.old"):
+        try:
+            old.unlink()
+        except PermissionError:
+            pass  # still running
+    if binary.exists():
+        os.replace(binary, binary.with_name(f"{binary.name}.{time.time_ns()}.old"))
+    shutil.copy2(built, binary)
 
 
 def fetch_assets(cache: Cache, run: Runner) -> None:
@@ -252,7 +269,7 @@ def _state(cache: Cache) -> Iterator[dict]:
 
 
 def run(cache: Cache, accept_eula: bool, jobs: int | None = None, keep_edits: bool = False,
-        progress: Progress = lambda step, detail: None) -> None:
+        test: bool = False, progress: Progress = lambda step, detail: None) -> None:
     """Does every step that is not done yet. Safe to repeat."""
     if not ENGINE_SOURCE.is_dir():
         raise SetupError(f"{ENGINE_SOURCE} is missing: run from a clone of the repo, not an installed wheel.")
@@ -277,7 +294,7 @@ def run(cache: Cache, accept_eula: bool, jobs: int | None = None, keep_edits: bo
         copy_engine(ENGINE_SOURCE, cache.engine_copy)
         built = fingerprint()
         report("build", "the first build takes a while")
-        build(cache, runner, jobs)
+        build(cache, runner, jobs, test)
         report("assets", "vanilla UI, language and fonts")
         fetch_assets(cache, runner)
         state["built"] = built

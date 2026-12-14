@@ -3,6 +3,7 @@
 
 mod cli;
 mod client;
+mod controls;
 mod fonts;
 mod forms;
 mod interact;

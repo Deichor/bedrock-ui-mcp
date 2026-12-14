@@ -1,4 +1,4 @@
-"""The same tools without an MCP client: `jsonui-render setup|render|interact|rules|serve`."""
+"""The same tools without an MCP client: `jsonui-render setup|render|interact|controls|rules|serve`."""
 
 import argparse
 import json
@@ -18,12 +18,16 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--jobs", type=int, help="cargo jobs (default: one per core)")
     s.add_argument("--keep-edits", action="store_true", help="build the Cinnabar checkout as it is, without our patches")
 
+    s.add_argument("--test", action="store_true", help="also run the engine's unit tests")
+
     commands.add_parser("status", help="how far setup is")
     commands.add_parser("rules", help="list the retail rules")
     commands.add_parser("serve", help="run the MCP server on stdin/stdout")
 
     r = commands.add_parser("render", help="draw forms into a folder")
-    r.add_argument("forms", nargs="+", help="form files or folders of them")
+    r.add_argument("forms", nargs="*", help="form files or folders of them")
+    r.add_argument("--control", default="", help="draw only this namespace.control, with the form (if any) as its data")
+    r.add_argument("--props", type=json.loads, help='JSON properties set on that control, e.g. {"size": [100, 20], "$x": 1}')
     r.add_argument("--size", action="append", help="repeat for more sizes (default: pc-1080p)")
     r.add_argument("--only", action="append", default=[], help="form names, comma separated; a* matches a prefix")
 
@@ -33,14 +37,21 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--size", default="pc-1080p")
     i.add_argument("--touch", action="store_true")
 
-    for p in (r, i):
+    c = commands.add_parser("controls", help="list the controls packs define")
+    c.add_argument("--filter", default="", help="part of the name")
+    c.add_argument("--vanilla", action="store_true", help="vanilla's controls too")
+
+    for p in (r, i, c):
         p.add_argument("--pack", action="append", default=[], help="pack folder or .mcpack, lowest first; repeat")
+    for p in (r, i):
         p.add_argument("--out", type=Path, required=True)
         p.add_argument("--rules", default="all", help="all, none, a,b or -a,-b (write --rules=-a)")
     return parser
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
     args = _parser().parse_args()
     try:
         _run(args)
@@ -48,9 +59,16 @@ def main() -> None:
         sys.exit(f"error: {error}")
 
 
+def _print_render(line: dict) -> None:
+    if "png" in line:
+        print(line["png"], flush=True)
+    elif "form" in line:
+        print(f"{line['form']}: {line['error']}", flush=True)
+
+
 def _run(args: argparse.Namespace) -> None:
     if args.command == "setup":
-        setup.run(cache(), args.accept_eula, args.jobs, args.keep_edits,
+        setup.run(cache(), args.accept_eula, args.jobs, args.keep_edits, args.test,
                   progress=lambda step, detail: print(f"[{step}] {detail}", flush=True))
         print(f"ready: {cache().binary}")
     elif args.command == "status":
@@ -59,13 +77,19 @@ def _run(args: argparse.Namespace) -> None:
     elif args.command == "rules":
         for rule in engine.rules():
             print(f"{rule['id']}\n  {rule['what']}\n  Evidence: {rule['evidence']}")
+    elif args.command == "controls":
+        found = engine.controls(args.pack, args.filter, args.vanilla)
+        for control in found["controls"]:
+            print(f"{control['name']}  {control['type'] or '?'}" + (f"  @{control['base']}" if control["base"] else ""))
+        for note in found["notes"]:
+            print(f"! {note}")
     elif args.command == "serve":
         from jsonui_render.server import main as serve
 
         serve()
     elif args.command == "render":
-        lines = engine.render(args.forms, args.pack, args.out, args.size or ["pc-1080p"], args.rules, args.only,
-                              on_line=lambda line: print(line.get("png") or f"{line.get('form', '')}: {line['error']}", flush=True))
+        lines = engine.render(args.forms, args.pack, args.out, args.size or ["pc-1080p"], args.rules, args.only, args.control, args.props,
+                              on_line=_print_render)
         if any("error" in line for line in lines):
             sys.exit(1)
     elif args.command == "interact":

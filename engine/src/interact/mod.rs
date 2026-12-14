@@ -55,7 +55,13 @@ impl Frames<'_> {
 }
 
 /// A tap is: down, held 80 ms, up; with frames during it and for 300 ms after.
-pub fn run(client: &mut Client, form: &Form, script: &[Action], options: &Options, dir: &Path) -> Result<Value, String> {
+pub fn run(
+    client: &mut Client,
+    form: &Form,
+    script: &[Action],
+    options: &Options,
+    dir: &Path,
+) -> Result<Value, String> {
     let mut frames = Frames { dir, files: Vec::new() };
     let _ = client.settled()?;
     let mut now = Client::SETTLE_MS;

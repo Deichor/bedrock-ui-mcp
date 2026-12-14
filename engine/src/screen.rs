@@ -28,7 +28,9 @@ impl Screen {
             format!("size {text:?}: use {}, WIDTHxHEIGHT or WIDTHxHEIGHT@SCALE", names.join(", "))
         };
         let (dims, scale) = match text.split_once('@') {
-            Some((dims, scale)) => (dims, Some(scale.parse::<u8>().ok().filter(|s| (1..=8).contains(s)).ok_or_else(bad)?)),
+            Some((dims, scale)) => {
+                (dims, Some(scale.parse::<u8>().ok().filter(|s| (1..=8).contains(s)).ok_or_else(bad)?))
+            }
             None => (text, None),
         };
         let (w, h) = dims.split_once('x').ok_or_else(bad)?;

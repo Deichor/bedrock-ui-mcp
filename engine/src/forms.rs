@@ -36,8 +36,8 @@ pub struct Form {
 }
 
 impl Form {
-    /// One form file, or every `*.json` of a folder in name order.
-    pub fn load(path: &Path) -> Result<Vec<Self>, String> {
+    /// One form file, or every `*.json` of a folder in name order; each with its name, read or not.
+    pub fn load(path: &Path) -> Result<Vec<(String, Result<Self, String>)>, String> {
         let mut files: Vec<PathBuf> = if path.is_dir() {
             std::fs::read_dir(path)
                 .map_err(|e| format!("{}: {e}", path.display()))?
@@ -48,14 +48,12 @@ impl Form {
             vec![path.to_path_buf()]
         };
         files.sort();
-        files
-            .iter()
-            .map(|file| {
-                let text = std::fs::read(file).map_err(|e| format!("form {}: {e}", file.display()))?;
-                let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                Self::parse(&name, &text).map_err(|e| format!("form {}: {e}", file.display()))
-            })
-            .collect()
+        let read = |file: PathBuf| {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let form = std::fs::read(&file).map_err(|e| e.to_string()).and_then(|text| Self::parse(&name, &text));
+            (name, form.map_err(|e| format!("form {}: {e}", file.display())))
+        };
+        Ok(files.into_iter().map(read).collect())
     }
 
     pub fn parse(name: &str, text: &[u8]) -> Result<Self, String> {
@@ -91,7 +89,8 @@ mod tests {
     fn reads_plain_and_wrapped_forms() {
         let plain = Form::parse("a", br#"{"type":"form","title":"T","buttons":[{"text":"Play"}]}"#).unwrap();
         assert_eq!((plain.kind, plain.labels), (Kind::Action, vec!["Play".to_owned()]));
-        let wrapped = br#"{"ids":["music"],"form":{"type":"custom_form","content":[{"type":"toggle","text":"Music"}]}}"#;
+        let wrapped =
+            br#"{"ids":["music"],"form":{"type":"custom_form","content":[{"type":"toggle","text":"Music"}]}}"#;
         let wrapped = Form::parse("b", wrapped).unwrap();
         assert_eq!((wrapped.kind, wrapped.ids), (Kind::Custom, vec!["music".to_owned()]));
         assert!(!wrapped.json.contains("ids"));

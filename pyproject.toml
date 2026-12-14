@@ -7,7 +7,7 @@ name = "jsonui-render-mcp"
 version = "0.2.0"
 description = "MCP server that draws Minecraft Bedrock server forms from a resource pack's JSON UI"
 requires-python = ">=3.10"
-dependencies = ["mcp>=1.10", "pillow"]
+dependencies = ["mcp>=1.30", "pillow"]
 
 [project.optional-dependencies]
 test = ["pytest"]

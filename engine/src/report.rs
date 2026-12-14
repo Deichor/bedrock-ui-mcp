@@ -11,6 +11,11 @@ use crate::forms::Form;
 use crate::rules::{Hit, Rules};
 use crate::screen::Screen;
 
+/// Two decimals are plenty and keep the report short.
+fn round(v: impl Into<f64>) -> f64 {
+    (v.into() * 100.0).round() / 100.0
+}
+
 pub fn form(client: &Client, form: &Form, screen: &Screen, rules: &Rules, hits: &[Hit]) -> Value {
     let gui = client.gui();
     let hits: Vec<Value> =
@@ -21,8 +26,8 @@ pub fn form(client: &Client, form: &Form, screen: &Screen, rules: &Rules, hits: 
         "screen": {
             "name": screen.name,
             "pixels": screen.pixels,
-            "gui_size": gui.map(|g| g.0),
-            "gui_scale": gui.map(|g| g.1),
+            "gui_size": gui.map(|g| g.0.map(round)),
+            "gui_scale": gui.map(|g| round(g.1)),
         },
         "rules": {"on": rules.ids(), "hits": hits},
         "controls": controls(client),
@@ -52,6 +57,7 @@ fn texts(client: &Client) -> Vec<Value> {
         let ui::UiVisual::Text { layout, .. } = node.visual() else { continue };
         let text: String = layout.glyphs().iter().map(|g| g.codepoint).collect();
         let (min, max) = (node.bounds().min(), node.bounds().max());
+        let rect = [min.x(), min.y(), max.x() - min.x(), max.y() - min.y()];
         let mut lines: BTreeMap<u16, [f32; 2]> = BTreeMap::new();
         for g in layout.glyphs() {
             let ink = lines.entry(g.line).or_insert([f32::MAX, f32::MIN]);
@@ -60,9 +66,9 @@ fn texts(client: &Client) -> Vec<Value> {
         }
         out.push(json!({
             "text": text,
-            "box": [min.x() / px, min.y() / px, (max.x() - min.x()) / px, (max.y() - min.y()) / px],
+            "box": rect.map(|v| round(v / px)),
             "lines": layout.line_count(),
-            "line_ink": lines.values().collect::<Vec<_>>(),
+            "line_ink": lines.values().map(|ink| ink.map(round)).collect::<Vec<_>>(),
         }));
     }
     out
@@ -77,10 +83,11 @@ fn tappable(client: &Client, form: &Form) -> Vec<Value> {
         .iter()
         .filter(|h| !matches!(h.kind, HitKind::Panel | HitKind::Modal) && h.rect.w > 0.0 && h.rect.h > 0.0)
         .map(|h| {
+            let rect = [h.rect.x, h.rect.y, h.rect.w, h.rect.h];
             json!({
                 "name": h.name,
                 "kind": format!("{:?}", h.kind),
-                "box": [h.rect.x, h.rect.y, h.rect.w, h.rect.h],
+                "box": rect.map(round),
                 "index": h.collection_index,
                 "id": at(&form.ids, h.collection_index),
                 "label": at(&form.labels, h.collection_index),

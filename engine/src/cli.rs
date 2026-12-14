@@ -1,5 +1,8 @@
 //! jsonui-render render   --pack P... --form F... --out DIR [--size S]... [--only a,b*] [--rules R]
+//!                        [--control NAMESPACE.NAME [--props JSON]]
+//!   --control draws only that control, with the form as its data and the properties in JSON set on it.
 //! jsonui-render interact --pack P... --form F --out DIR --do ACTION... [--size S] [--touch] [--rules R]
+//! jsonui-render controls --pack P... [--filter TEXT] [--vanilla]
 //! jsonui-render rules
 //!
 //! P: pack folder or .mcpack/.zip, lowest first. F: form file or a folder of them (see forms.rs).
@@ -7,6 +10,9 @@
 
 use std::path::PathBuf;
 
+use serde_json::{Value, json};
+
+use crate::controls::Controls;
 use crate::forms::Form;
 use crate::packs::Pack;
 use crate::render::{self, Scene};
@@ -23,6 +29,10 @@ struct Args {
     rules: String,
     actions: Vec<String>,
     touch: bool,
+    control: Option<String>,
+    props: Value,
+    filter: String,
+    vanilla: bool,
 }
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -35,11 +45,22 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         rules: "all".into(),
         actions: Vec::new(),
         touch: false,
+        control: None,
+        props: json!({}),
+        filter: String::new(),
+        vanilla: false,
     };
     while let Some(flag) = it.next() {
-        if flag == "--touch" {
-            a.touch = true;
-            continue;
+        match flag.as_str() {
+            "--touch" => {
+                a.touch = true;
+                continue;
+            }
+            "--vanilla" => {
+                a.vanilla = true;
+                continue;
+            }
+            _ => {}
         }
         let value = it.next().ok_or(format!("{flag} needs a value"))?;
         match flag.as_str() {
@@ -49,6 +70,12 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--size" => a.sizes.push(value),
             "--only" => a.only.extend(value.split(',').map(str::to_owned)),
             "--rules" => a.rules = value,
+            "--control" => a.control = Some(value),
+            "--props" => {
+                let props = serde_json::from_str(&value).map_err(|e| format!("--props: {e}"))?;
+                a.props = Some(props).filter(Value::is_object).ok_or("--props must be a JSON object")?;
+            }
+            "--filter" => a.filter = value,
             "--do" => a.actions.push(value),
             other => return Err(format!("unknown flag {other}")),
         }
@@ -66,6 +93,11 @@ pub fn run() -> Result<(), String> {
     match command.as_str() {
         "rules" => {
             println!("{}", rules::list());
+            Ok(())
+        }
+        "controls" => {
+            let controls = Controls::load(&packs(&args)?)?;
+            println!("{}", json!({"controls": controls.list(&args.filter, args.vanilla), "notes": controls.notes}));
             Ok(())
         }
         "render" => {
@@ -89,20 +121,38 @@ pub fn run() -> Result<(), String> {
 
 fn scene(args: &Args) -> Result<Scene, String> {
     let rules = Rules::parse(&args.rules)?;
-    let mut packs = args.packs.iter().map(|p| Pack::load(p)).collect::<Result<Vec<_>, _>>()?;
+    let mut packs = packs(args)?;
+    let controls = Controls::load(&packs)?;
+    if let Some(control) = &args.control {
+        packs.push(controls.stage(control, &args.props)?);
+    }
     let hits = rules.apply_to_packs(&mut packs);
     rules.apply_to_engine();
-    Ok(Scene { packs, rules, hits })
+    Ok(Scene { packs, rules, hits, notes: controls.notes })
 }
 
+fn packs(args: &Args) -> Result<Vec<Pack>, String> {
+    args.packs.iter().map(|p| Pack::load(p)).collect()
+}
+
+/// The forms to draw. In a folder a file that is not a form only prints its error.
 fn forms(args: &Args) -> Result<Vec<Form>, String> {
     let wanted = |name: &str| {
         args.only.is_empty()
             || args.only.iter().any(|o| o == name || o.strip_suffix('*').is_some_and(|start| name.starts_with(start)))
     };
+    if let (Some(control), true) = (&args.control, args.forms.is_empty()) {
+        return Ok(vec![Form::parse(control, br#"{"type": "form", "title": "", "content": "", "buttons": []}"#)?]);
+    }
     let mut all = Vec::new();
     for path in &args.forms {
-        all.extend(Form::load(path)?.into_iter().filter(|f| wanted(&f.name)));
+        for (name, form) in Form::load(path)?.into_iter().filter(|(name, _)| wanted(name)) {
+            match form {
+                Ok(form) => all.push(form),
+                Err(e) if path.is_dir() => println!("{}", json!({"form": name, "error": e})),
+                Err(e) => return Err(e),
+            }
+        }
     }
     if all.is_empty() { Err("no forms to draw".into()) } else { Ok(all) }
 }

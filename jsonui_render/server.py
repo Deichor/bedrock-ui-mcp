@@ -1,5 +1,6 @@
 """The MCP tools: a thin layer over setup.py and engine.py."""
 
+import functools
 import io
 import json
 import tempfile
@@ -14,13 +15,27 @@ from jsonui_render.paths import cache
 
 try:  # mcp 2.x
     from mcp.server.mcpserver import Context, Image, MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
 except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import Context, FastMCP as MCPServer, Image
+    from mcp.server.fastmcp.exceptions import ToolError
 
 # Clients shrink bigger pictures anyway; the file on disk keeps its full size.
 MAX_SIDE = 1568
 
 server = MCPServer("jsonui-render")
+
+
+def tool(function):
+    """Registers a tool whose expected errors reach the client as their message (mcp 2 hides others)."""
+    @functools.wraps(function)
+    def call(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except engine.EngineError as error:
+            raise ToolError(str(error)) from error
+
+    return server.tool()(call)
 
 
 def _out(out: str) -> Path:
@@ -52,6 +67,12 @@ def _preview(png: str):
 
 def _report(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _drawn(line: dict) -> list:
+    if "error" in line:
+        raise engine.EngineError(line["error"])
+    return [_preview(line["png"]), _compact({"png": line["png"], **_report(line["report"])})]
 
 
 def _compact(value) -> str:
@@ -86,7 +107,7 @@ async def setup_tool(ctx: Context, accept_minecraft_eula: bool = False, jobs: in
     return f"{setup.describe(setup.read_state(here))}\nlog: {here.log}"
 
 
-@server.tool()
+@tool
 def render_form(form: dict | str, packs: list[str], size: str = "pc-1080p", rules: str = "all", out: str = "") -> list:
     """Draw one server form. Returns the picture and a report.
 
@@ -98,13 +119,10 @@ def render_form(form: dict | str, packs: list[str], size: str = "pc-1080p", rule
     [x, y, width, height] in GUI px.
     """
     folder = _out(out)
-    line = engine.render([_form_file(form, folder)], packs, folder, [size], rules)[-1]
-    if "error" in line:
-        raise engine.EngineError(line["error"])
-    return [_preview(line["png"]), _compact({"png": line["png"], **_report(line["report"])})]
+    return _drawn(engine.render([_form_file(form, folder)], packs, folder, [size], rules)[-1])
 
 
-@server.tool()
+@tool
 def render_forms(forms: str, packs: list[str], out: str, sizes: list[str] | None = None, only: list[str] | None = None,
                  rules: str = "all") -> str:
     """Draw every form file of a folder at every size, into `out/<size>/<form>.png` with a .json report beside it.
@@ -116,7 +134,7 @@ def render_forms(forms: str, packs: list[str], out: str, sizes: list[str] | None
     lines = engine.render([forms], packs, Path(out), sizes or ["pc-1080p"], rules, only or [])
     problems = []
     for line in lines:
-        name = f"{line['screen']}/{line['form']}"
+        name = "/".join(filter(None, (line.get("screen"), line["form"])))
         if "error" in line:
             problems.append({"form": name, "error": line["error"]})
             continue
@@ -124,11 +142,39 @@ def render_forms(forms: str, packs: list[str], out: str, sizes: list[str] | None
         if missing:
             problems.append({"form": name, "missing_textures": missing})
     drawn = [line["png"] for line in lines if "png" in line]
-    hits = _report(lines[0]["report"])["rules"]["hits"] if drawn and "report" in lines[0] else []
-    return _compact({"drawn": len(drawn), "out": str(Path(out)), "problems": problems, "rule_hits": hits})
+    # rules and pack notes are about the packs, so every report has the same ones
+    first = next((_report(line["report"]) for line in lines if "report" in line), None)
+    about_packs = {"rule_hits": first["rules"]["hits"], "pack_notes": first["pack_notes"]} if first else {}
+    return _compact({"drawn": len(drawn), "out": str(Path(out)), "problems": problems, **about_packs})
 
 
-@server.tool()
+@tool
+def render_control(control: str, packs: list[str], props: dict | None = None, form: dict | str | None = None,
+                   size: str = "pc-1080p", rules: str = "all", out: str = "") -> list:
+    """Draw one control by name, e.g. "common_dialogs.main_panel_no_buttons", on an otherwise empty screen.
+
+    `props`: properties set on it, such as {"size": [200, 30], "$button_text": "Play"}. A control whose $variables
+    are normally given by its parent needs them here.
+    `form`: optional form JSON or file whose data the control's global bindings read (#title_text, ...).
+    A control that expects to sit inside a collection has no row of its own here and draws without its data.
+    Other arguments as in render_form.
+    """
+    folder = _out(out)
+    forms = [_form_file(form, folder)] if form else []
+    line = engine.render(forms, packs, folder, [size], rules, control=control, props=props)[-1]
+    return _drawn(line)
+
+
+@tool
+def list_controls(packs: list[str], contains: str = "", vanilla: bool = False) -> str:
+    """The controls the packs define or change, as {name, type, base}, and notes on pack files the client skips.
+
+    `contains`: part of the name. `vanilla`: list the vanilla UI's controls too (thousands, so use `contains`).
+    """
+    return _compact(engine.controls(packs, contains, vanilla))
+
+
+@tool
 def interact(form: dict | str, packs: list[str], actions: list[str], size: str = "pc-1080p", touch: bool = False,
              rules: str = "all", out: str = "") -> list:
     """Open a form, tap and scroll it, and see what the client draws and sends. Returns the last frame and a report.
@@ -144,7 +190,7 @@ def interact(form: dict | str, packs: list[str], actions: list[str], size: str =
     return [_preview(report["interaction"]["frames"][-1]["png"]), _compact(report)]
 
 
-@server.tool()
+@tool
 def list_rules() -> str:
     """The retail rules: what the real client does that the engine does not, and how we know."""
     return _compact(engine.rules())

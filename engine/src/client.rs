@@ -34,7 +34,14 @@ impl Client {
         presentation.set_gui_scale_preference(screen.gui_scale);
         let mut runtime = pack_harness::menu_runtime();
         runtime.set_session_glyphs(Some(fonts::glyphs(packs, smooth)));
-        Ok(Self { runtime, presentation, player: PlayerState::new(1), pixels: screen.pixels, form_id: 100, sequence: 0 })
+        Ok(Self {
+            runtime,
+            presentation,
+            player: PlayerState::new(1),
+            pixels: screen.pixels,
+            form_id: 100,
+            sequence: 0,
+        })
     }
 
     /// Opens a form on a fresh session, keeping the loaded packs.
