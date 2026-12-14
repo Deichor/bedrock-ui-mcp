@@ -30,7 +30,7 @@
           "$face": "textures/ui/harbor/plank",
           "size": ["100%", 26],
           "bindings": [
-            {"binding_type": "view", "source_control_name": "press", "source_property_name": "(not #toggle_state)", "target_property_name": "#visible"}
+            {"binding_type": "view", "source_control_name": "press", "resolve_sibling_scope": true, "source_property_name": "(not #toggle_state)", "target_property_name": "#visible"}
           ]
         }
       },
@@ -41,19 +41,30 @@
           "offset": [0, 3],
           "anims": ["@server_form.sink"],
           "bindings": [
-            {"binding_type": "view", "source_control_name": "press", "source_property_name": "#toggle_state", "target_property_name": "#visible"}
+            {"binding_type": "view", "source_control_name": "press", "resolve_sibling_scope": true, "source_property_name": "#toggle_state", "target_property_name": "#visible"}
           ]
         }
       },
       {
-        "press@common_toggles.toggle_visuals": {
-          "$toggle_name": "press",
-          "toggle_name": "press",
+        "press": {
           "type": "toggle",
+          "toggle_name": "press",
           "size": ["100%", 26],
-          "layer": 5
+          "layer": 5,
+          "sound_name": "random.click",
+          "sound_volume": 1.0,
+          "sound_pitch": 1.0,
+          "button_mappings": [
+            {"from_button_id": "button.menu_select", "to_button_id": "button.form_button_click", "mapping_type": "pressed", "consume_event": false},
+            {"from_button_id": "button.menu_select", "to_button_id": "button.menu_select", "mapping_type": "pressed"}
+          ],
+          "bindings": [{"binding_type": "collection_details", "binding_collection_name": "form_buttons"}]
         }
       }
     ]
-  }
+  },
+
+  // Down for 0.08 s, then back up in 0.05 s.
+  "sink": {"anim_type": "wait", "duration": 0.08, "next": "@server_form.rise", "wait_until_rendered_to_play": true},
+  "rise": {"anim_type": "offset", "from": [0, 3], "to": [0, 0], "duration": 0.05}
 }

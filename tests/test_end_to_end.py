@@ -118,9 +118,57 @@ def test_a_rule_can_be_switched_off(broken_pack, tmp_path):
 def test_tap_sends_the_buttons_answer(tmp_path):
     picture, report = ok("interact", form=str(FORMS / "harbor.json"), packs=[str(PACK)], actions=["tap:trade"],
                          out=str(tmp_path))
-    step = json.loads(report)["interaction"]["steps"][0]
-    assert step["sent_on_down"] + step["sent_on_up"] == ["1"]
+    played = json.loads(report)["interaction"]
+    assert played["error"] is None and played["final_answer"]["raw"] == "1\n"
     assert picture.size == (1568, 882)
+
+
+def play(tmp_path, form, actions, **arguments):
+    arguments.setdefault("packs", [str(PACK)])
+    failed, parts = call("interact", form=str(FORMS / f"{form}.json"), actions=actions, out=str(tmp_path), **arguments)
+    assert not failed, parts
+    return json.loads(parts[1])["interaction"]
+
+
+def test_the_mouse_answers_on_press_and_a_finger_on_release(tmp_path):
+    assert play(tmp_path, "harbor", ["tap:trade"])["final_answer"]["at_ms"] == 0
+    assert play(tmp_path, "harbor", ["tap:trade"], rules="-answer-on-press")["final_answer"]["at_ms"] == 80
+    assert play(tmp_path, "harbor", ["tap:trade"], touch=True)["final_answer"]["at_ms"] == 80
+    early = play(tmp_path, "harbor", ["tap:trade"], touch=True, rules="all,touch-answers-on-press")
+    assert early["final_answer"]["at_ms"] == 0
+
+
+def test_a_press_shows_while_the_form_leaves(tmp_path):
+    press = [str(PACK), str(PACK.parent / "press-pack")]
+    played = play(tmp_path, "harbor", ["tap:trade"], packs=press, frames_ms=[0, 100, 140, 160], animation=True)
+    assert played["final_answer"]["form_stays_drawn_ms"] == 150
+    assert [e["sound"] for e in played["events"] if "sound" in e] == ["random.click"]
+    shots = {f["at_ms"]: Image.open(f["png"]).convert("RGB") for f in played["frames"]}
+    edge = (960, 480)  # the row's top edge: board while it is down, plank when it is up
+    opened = Image.open(played["frames"][0]["png"]).convert("RGB")
+    assert shots[0].getpixel(edge) != opened.getpixel(edge)
+    assert shots[140].getpixel(edge) == opened.getpixel(edge)
+    assert len(shots[160].getcolors()) == 1
+    assert Image.open(played["animation"]).n_frames > 2
+
+
+def test_a_custom_form_is_filled_in(tmp_path):
+    played = play(tmp_path, "ship-log", ["tap:name", 'type:Heron "2"', "tap:lanterns", "drag:60,0@speed", "tap:flag",
+                                         "wait:200", "tap:White", "scroll:20", "wait:400", "tap:Submit"])
+    assert played["error"] is None
+    assert json.loads(played["final_answer"]["raw"]) == [None, 'Heron "2"', False, 8, 2]
+
+
+def test_a_flow_follows_the_answers(tmp_path):
+    played = play(tmp_path, "harbor", ["tap:trade", "wait:600", "tap:1", "wait:600", "close"],
+                  other_forms={"leave": str(FORMS / "leave.json")},
+                  next_forms={"harbor": [{"answer": 1, "open": "leave"}], "leave": [{"answer": False, "open": "harbor"}]})
+    assert [(a["form"], a["answer"]) for a in played["answers"]] == [("harbor", 1), ("leave", False), ("harbor", None)]
+    assert played["final_answer"]["cancel_reason"] == "UserClosed" and played["open_at_end"] is None
+
+
+def test_a_button_that_cannot_be_reached_is_an_error(tmp_path):
+    assert "nothing to press" in play(tmp_path, "harbor", ["tap:Swim"])["error"]
 
 
 def test_controls_are_listed_and_drawn_alone(tmp_path):

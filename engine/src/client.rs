@@ -1,13 +1,15 @@
 //! One simulated client: Cinnabar's presentation runtime with our packs, a form and frames.
 //! Input lives in `interact/input.rs`.
 
+use std::collections::BTreeMap;
+
 use client_ui::ui_runtime::presentation::UiPresentationRuntime;
 use client_ui::ui_runtime::presentation::forms::{pack_harness, snapshot};
 use client_ui::ui_runtime::{SequencedUiEvent, UiRuntime};
 use image::RgbaImage;
 use player_state::PlayerState;
 use protocol::WorldEvent;
-use ui::DpiScale;
+use ui::{DpiScale, UiNode, UiVisual};
 use ui_engine::frame::EngineFrame;
 
 use crate::fonts::{self, SmoothFont};
@@ -22,6 +24,16 @@ pub struct Client {
     form_id: u32,
     sequence: u64,
     empty: Option<RgbaImage>,
+}
+
+/// A drawn label and where it is, in real px.
+pub struct Label<'a> {
+    pub node: &'a UiNode,
+    pub text: String,
+    pub min: [f32; 2],
+    pub size: [f32; 2],
+    /// Whether its middle is inside the list it scrolls in.
+    pub shown: bool,
 }
 
 impl Client {
@@ -108,6 +120,33 @@ impl Client {
             let _ = self.build(step * Self::SETTLE_MS / STEPS);
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
+    }
+
+    /// Every label of the last frame, scrolled out of view or not.
+    pub fn labels(&self) -> Vec<Label<'_>> {
+        let nodes = pack_harness::menu_nodes(&self.presentation);
+        let by_id: BTreeMap<_, _> = nodes.iter().map(|node| (node.id(), node)).collect();
+        let corners = |node: &UiNode| {
+            let (min, max) = (node.bounds().min(), node.bounds().max());
+            ([min.x(), min.y()], [max.x() - min.x(), max.y() - min.y()])
+        };
+        let label = |node| {
+            let UiVisual::Text { layout, .. } = UiNode::visual(node) else { return None };
+            let (mut min, size) = corners(node);
+            let mut shown = true;
+            // Bounds count from the parent's corner, and a clipping parent hides what leaves it.
+            let mut parent = node.parent().and_then(|id| by_id.get(&id));
+            while let Some(node) = parent {
+                let (corner, room) = corners(node);
+                let inside = |i: usize| (0.0..room[i]).contains(&(min[i] + size[i] / 2.0));
+                shown &= !node.clips_children() || (inside(0) && inside(1));
+                min = [min[0] + corner[0], min[1] + corner[1]];
+                parent = node.parent().and_then(|id| by_id.get(&id));
+            }
+            let text = layout.glyphs().iter().map(|glyph| glyph.codepoint).collect();
+            Some(Label { node, text, min, size, shown })
+        };
+        nodes.iter().filter_map(label).collect()
     }
 
     /// The open form's last layout: where everything is and what can be hit.

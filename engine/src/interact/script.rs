@@ -14,11 +14,21 @@ const DRAG_MS: u64 = 200;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
-    Tap { at: String, hold_ms: u64 },
+    Tap {
+        at: String,
+        hold_ms: u64,
+    },
     /// Wheel lines, positive down; the middle of the screen without a target.
-    Scroll { lines: f32, at: Option<String> },
+    Scroll {
+        lines: f32,
+        at: Option<String>,
+    },
     /// A press that moves by GUI px before it lifts: a slider, or a finger scrolling a list.
-    Drag { by: [f64; 2], from: String, ms: u64 },
+    Drag {
+        by: [f64; 2],
+        from: String,
+        ms: u64,
+    },
     Wait(u64),
     Type(String),
     Key(String),

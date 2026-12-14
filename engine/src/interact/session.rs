@@ -44,7 +44,11 @@ pub type Route<'a> = Box<dyn Fn(&Answer, &Form) -> Option<(u64, &'a Form)> + 'a>
 enum State {
     Open,
     /// Answered, and drawn until `end`. Closing without an answer reaches the engine then.
-    Leaving { start: u64, end: u64, closing: bool },
+    Leaving {
+        start: u64,
+        end: u64,
+        closing: bool,
+    },
     Closed,
 }
 

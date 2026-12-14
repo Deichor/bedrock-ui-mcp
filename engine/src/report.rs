@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use client_ui::ui_runtime::presentation::forms::pack_harness;
 use json_ui::HitKind;
 use serde_json::{Value, json};
 
@@ -53,11 +52,9 @@ fn textures(client: &Client) -> Value {
 fn texts(client: &Client) -> Vec<Value> {
     let px = client.gui().map_or(1.0, |g| g.1);
     let mut out = Vec::new();
-    for node in pack_harness::menu_nodes(&client.presentation) {
-        let ui::UiVisual::Text { layout, .. } = node.visual() else { continue };
-        let text: String = layout.glyphs().iter().map(|g| g.codepoint).collect();
-        let (min, max) = (node.bounds().min(), node.bounds().max());
-        let rect = [min.x(), min.y(), max.x() - min.x(), max.y() - min.y()];
+    for label in client.labels() {
+        let ui::UiVisual::Text { layout, .. } = label.node.visual() else { continue };
+        let rect = [label.min[0], label.min[1], label.size[0], label.size[1]];
         let mut lines: BTreeMap<u16, [f32; 2]> = BTreeMap::new();
         for g in layout.glyphs() {
             let ink = lines.entry(g.line).or_insert([f32::MAX, f32::MIN]);
@@ -65,7 +62,8 @@ fn texts(client: &Client) -> Vec<Value> {
             ink[1] = ink[1].max(g.bounds_64[3] as f32 / 64.0 / px);
         }
         out.push(json!({
-            "text": text,
+            "text": label.text,
+            "shown": label.shown,
             "box": rect.map(|v| round(v / px)),
             "lines": layout.line_count(),
             "line_ink": lines.values().map(|ink| ink.map(round)).collect::<Vec<_>>(),

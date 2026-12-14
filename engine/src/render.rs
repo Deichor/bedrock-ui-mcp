@@ -62,13 +62,7 @@ fn one(scene: &Scene, client: &mut Client, form: &Form, screen: &Screen, dir: &P
 }
 
 /// Plays a script on the first form; its frames and `report.json` go to `out`.
-pub fn interaction(
-    scene: &Scene,
-    forms: &[Form],
-    screen: &Screen,
-    script: &Script,
-    out: &Path,
-) -> Result<(), String> {
+pub fn interaction(scene: &Scene, forms: &[Form], screen: &Screen, script: &Script, out: &Path) -> Result<(), String> {
     let mut client = scene.client(screen)?;
     let played = interact::run(&mut client, forms, script, &scene.rules, out)?;
     // The report describes the form that is open when the script ends.

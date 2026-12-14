@@ -84,8 +84,7 @@ pub struct ScreenMotions {
 impl ScreenMotions {
     pub fn read(catalog: &Catalog, context: &Context) -> Self {
         let screen = json_ui::resolve(catalog, SCREEN, context).control;
-        let graphs: Vec<AnimGraph> =
-            screen.as_ref().and_then(screen_matrix).and_then(graph).into_iter().collect();
+        let graphs: Vec<AnimGraph> = screen.as_ref().and_then(screen_matrix).and_then(graph).into_iter().collect();
         Self {
             exit: Motion { graphs: graphs.clone(), event: EXIT },
             enter: Motion { graphs, event: ENTER },
@@ -175,11 +174,15 @@ mod tests {
 
     #[test]
     fn the_first_visible_chain_ends_the_exit() {
-        let tree = control(None, true, vec![
-            control(Some(hold(0.4)), true, vec![]),
-            control(Some(hold(0.15)), true, vec![]),
-            control(Some(hold(0.01)), false, vec![]),
-        ]);
+        let tree = control(
+            None,
+            true,
+            vec![
+                control(Some(hold(0.4)), true, vec![]),
+                control(Some(hold(0.15)), true, vec![]),
+                control(Some(hold(0.01)), false, vec![]),
+            ],
+        );
         assert_eq!(earliest(&tree), Some(0.15));
         assert_eq!(earliest(&control(None, true, vec![])), None);
     }

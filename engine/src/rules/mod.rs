@@ -74,8 +74,8 @@ pub const EXIT_HOLD: Rule = Rule {
     id: "exit-hold",
     what: "An answered or closed form stays drawn until an animation started by screen.exit_pop ends with \
            screen.exit_end, and goes at once when there is none. Cinnabar keeps it for a fixed 250 ms.",
-    evidence: "Seen in the game (December 2026): forms with a 0.15 s and a 0.5 s animation stayed that long, one \
-               without it went at once.",
+    evidence: "Seen in the game (December 2026): a form with such an animation stayed on screen long enough to show \
+               its press, one without it went at once. The lengths were not timed frame by frame.",
     assumed: false,
     in_all: true,
 };
@@ -83,7 +83,7 @@ pub const EXIT_HOLD: Rule = Rule {
 pub const EXIT_BLOCKS_INPUT: Rule = Rule {
     id: "exit-blocks-input",
     what: "A form takes no input while it leaves, so its buttons stay as the answer left them.",
-    evidence: "Assumed from how vanilla and server packs show a pressed button while the form fades out.",
+    evidence: "Assumed from published notes on how the engine closes a screen. Not tried in the game.",
     assumed: true,
     in_all: true,
 };
@@ -182,9 +182,7 @@ impl Rules {
 }
 
 pub fn list() -> Value {
-    let one = |r: &&Rule| {
-        json!({"id": r.id, "what": r.what, "evidence": r.evidence, "assumed": r.assumed, "in_all": r.in_all})
-    };
+    let one = |r: &&Rule| json!({"id": r.id, "what": r.what, "evidence": r.evidence, "assumed": r.assumed, "in_all": r.in_all});
     json!({"rules": ALL.iter().map(one).collect::<Vec<_>>()})
 }
 

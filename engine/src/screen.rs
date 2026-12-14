@@ -24,7 +24,12 @@ const MAX_SIDE: u32 = 8192;
 impl Screen {
     pub fn parse(text: &str) -> Result<Self, String> {
         if let Some((name, pixels, gui_scale)) = PRESETS.iter().find(|p| p.0 == text) {
-            return Ok(Self { name: (*name).into(), pixels: *pixels, gui_scale: *gui_scale, touch: TOUCH.contains(name) });
+            return Ok(Self {
+                name: (*name).into(),
+                pixels: *pixels,
+                gui_scale: *gui_scale,
+                touch: TOUCH.contains(name),
+            });
         }
         let bad = || {
             let names: Vec<_> = PRESETS.iter().map(|p| p.0).collect();

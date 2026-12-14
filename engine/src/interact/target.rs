@@ -1,9 +1,8 @@
 //! What a step points at: `x,y` in GUI px, an element id from the form file, an index into the
 //! form's buttons or elements, a button's exact text, a control's name, or any text on screen.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use client_ui::ui_runtime::presentation::forms::pack_harness;
 use json_ui::{HitKind, HitRegion};
 
 use crate::client::Client;
@@ -32,10 +31,8 @@ fn index(form: &Form, target: &str) -> Option<usize> {
 }
 
 fn takes_presses(hit: &HitRegion) -> bool {
-    let kind = matches!(
-        hit.kind,
-        HitKind::Button | HitKind::Toggle | HitKind::Dropdown | HitKind::EditBox | HitKind::Slider
-    );
+    let kind =
+        matches!(hit.kind, HitKind::Button | HitKind::Toggle | HitKind::Dropdown | HitKind::EditBox | HitKind::Slider);
     kind && hit.rect.w > 0.0 && hit.rect.h > 0.0
 }
 
@@ -51,10 +48,9 @@ pub fn aim(client: &Client, form: &Form, target: &str) -> Result<Aim, String> {
             let button = MODAL_BUTTONS.get(index);
             pressable.iter().find(|hit| hit.pressed.as_deref() == button.copied())
         }
-        Some(index) => pressable
-            .iter()
-            .filter(|hit| hit.collection_index == Some(index))
-            .max_by_key(|hit| (hit.layer, hit.order)),
+        Some(index) => {
+            pressable.iter().filter(|hit| hit.collection_index == Some(index)).max_by_key(|hit| (hit.layer, hit.order))
+        }
         None => pressable.iter().find(|hit| hit.name == target || hit.control_name.as_deref() == Some(target)),
     };
     if let Some(hit) = hit {
@@ -78,30 +74,8 @@ pub fn aim(client: &Client, form: &Form, target: &str) -> Result<Aim, String> {
 /// The middle of the visible label that reads `wanted`.
 fn text(client: &Client, wanted: &str) -> Option<[f64; 2]> {
     let (_, scale) = client.gui()?;
-    let nodes = pack_harness::menu_nodes(&client.presentation);
-    let by_id: BTreeMap<_, _> = nodes.iter().map(|node| (node.id(), node)).collect();
-    nodes.iter().find_map(|node| {
-        let ui::UiVisual::Text { layout, .. } = node.visual() else { return None };
-        let drawn: String = layout.glyphs().iter().map(|glyph| glyph.codepoint).collect();
-        if drawn.trim() != wanted.trim() {
-            return None;
-        }
-        let bounds = node.bounds();
-        let (min, max) = (bounds.min(), bounds.max());
-        let mut middle = [(min.x() + max.x()) / 2.0, (min.y() + max.y()) / 2.0];
-        // Bounds are relative to the parent's corner; a clipping parent hides what leaves it.
-        let mut parent = node.parent().and_then(|id| by_id.get(&id));
-        while let Some(node) = parent {
-            let (min, max) = (node.bounds().min(), node.bounds().max());
-            let inside = (0.0..max.x() - min.x()).contains(&middle[0]) && (0.0..max.y() - min.y()).contains(&middle[1]);
-            if node.clips_children() && !inside {
-                return None;
-            }
-            middle = [middle[0] + min.x(), middle[1] + min.y()];
-            parent = node.parent().and_then(|id| by_id.get(&id));
-        }
-        Some(middle.map(|side| f64::from(side / scale)))
-    })
+    let label = client.labels().into_iter().find(|label| label.shown && label.text.trim() == wanted.trim())?;
+    Some([0, 1].map(|i| f64::from((label.min[i] + label.size[i] / 2.0) / scale)))
 }
 
 /// Indices of the elements whose toggle is on.

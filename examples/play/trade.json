@@ -1,0 +1,10 @@
+{
+  "actions": ["tap:trade", "wait:600", "tap:1", "wait:600", "close"],
+  "frames": [0, 80, 120, 160],
+  "animation": {"fps": 25, "width": 960},
+  "next": {
+    "harbor": [{"answer": 1, "open": "leave"}],
+    "leave": [{"answer": false, "open": "harbor"}]
+  },
+  "server_delay_ms": 60
+}

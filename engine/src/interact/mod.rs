@@ -20,8 +20,8 @@ use crate::client::Client;
 use crate::forms::Form;
 use crate::rules::Rules;
 use record::Recorder;
-pub use script::Script;
 use script::Action;
+pub use script::Script;
 use session::{Answer, Session};
 
 /// Longest wait for a form that an answer opened.
@@ -36,7 +36,10 @@ pub fn run(client: &mut Client, forms: &[Form], script: &Script, rules: &Rules, 
     let first = forms.first().ok_or("no form to open")?;
     let named = |name: &str| {
         let known = || forms.iter().map(|form| form.name.as_str()).collect::<Vec<_>>().join(", ");
-        forms.iter().find(|form| form.name == name).ok_or_else(|| format!("no form named {name:?}; there are: {}", known()))
+        forms
+            .iter()
+            .find(|form| form.name == name)
+            .ok_or_else(|| format!("no form named {name:?}; there are: {}", known()))
     };
     for (from, rules) in &script.next {
         named(from)?;
@@ -252,7 +255,8 @@ fn key(name: &str) -> Result<KeyboardKey, String> {
         ("right", KeyboardKey::ArrowRight),
         ("backspace", KeyboardKey::Backspace),
     ];
-    KEYS.iter().find(|(known, _)| *known == name).map(|(_, key)| *key).ok_or_else(|| {
-        format!("unknown key {name:?}; known: {}", KEYS.map(|(known, _)| known).join(", "))
-    })
+    KEYS.iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, key)| *key)
+        .ok_or_else(|| format!("unknown key {name:?}; known: {}", KEYS.map(|(known, _)| known).join(", ")))
 }
