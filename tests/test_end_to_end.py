@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -25,7 +26,9 @@ PLANK = (205, 168, 112)
 def call(tool, **arguments):
     """The tool's result as (is_error, [text or picture, ...])."""
     async def session():
-        server = StdioServerParameters(command=sys.executable, args=["-m", "jsonui_render", "serve"], cwd=paths.REPO)
+        # the client passes on only a few variables by itself, and not JSONUI_RENDER_HOME
+        server = StdioServerParameters(command=sys.executable, args=["-m", "jsonui_render", "serve"], cwd=paths.REPO,
+                                       env=dict(os.environ))
         async with stdio_client(server) as (read, write), ClientSession(read, write) as client:
             await client.initialize()
             return (await client.call_tool(tool, arguments)).model_dump(by_alias=True)

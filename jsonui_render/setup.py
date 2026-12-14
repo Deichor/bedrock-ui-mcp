@@ -56,10 +56,14 @@ def engine_files(root: Path) -> list[Path]:
 
 
 def read_state(cache: Cache) -> dict:
-    try:
-        return json.loads(cache.state.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"state": "never run"}
+    for _ in range(50):
+        try:
+            return json.loads(cache.state.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            break
+        except (PermissionError, ValueError):
+            time.sleep(0.02)  # Windows: it is being replaced right now
+    return {"state": "never run"}
 
 
 def running(cache: Cache) -> bool:

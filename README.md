@@ -44,7 +44,8 @@ or in a JSON config:
    pins and compiles its UI, texts and textures for the engine. The
    [Minecraft EULA](https://www.minecraft.net/eula) covers these files, so setup stops until you accept it.
 
-Everything goes into `~/.cache/jsonui-render`, or the folder in `JSONUI_RENDER_HOME`. It takes about
+Everything goes into `~/.cache/jsonui-render`, or the folder in `JSONUI_RENDER_HOME` (set it in the MCP
+client's `env` for this server too). It takes about
 2.5 GB; `build/` in it can be deleted afterwards, the next setup then compiles everything again. The first
 build takes several minutes and runs at low priority; `--jobs 4` limits it further.
 

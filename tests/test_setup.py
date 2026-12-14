@@ -1,7 +1,9 @@
 """The setup steps that need neither the network nor a build."""
 
 import json
+import os
 import subprocess
+import threading
 import time
 
 import pytest
@@ -134,6 +136,30 @@ def test_a_dead_setup_stops_counting_as_running(cache):
     cache.state.write_text(json.dumps({"state": "running", "step": "build", "detail": "", "beat": time.time() - 60}))
     assert not setup.running(cache)
     assert "not built" in setup.missing(cache)
+
+
+def test_the_state_can_be_read_while_it_is_written(cache):
+    """A reader that takes a busy file for "never run" would start a second setup."""
+    cache.home.mkdir()
+    stop = threading.Event()
+
+    def write():
+        while not stop.is_set():
+            partial = cache.state.with_suffix(".tmp")
+            partial.write_text('{"state": "running"}')
+            try:
+                os.replace(partial, cache.state)
+            except PermissionError:
+                pass
+
+    cache.state.write_text('{"state": "running"}')
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        assert {setup.read_state(cache)["state"] for _ in range(2000)} == {"running"}
+    finally:
+        stop.set()
+        writer.join()
 
 
 def test_an_engine_built_from_older_sources_is_refused(cache):
