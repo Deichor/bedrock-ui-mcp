@@ -33,8 +33,8 @@ pub fn cells(packs: &[Pack], font: SmoothFont) -> Vec<CellGlyph> {
             continue;
         }
         let page = Page { cell: image.width() / 16, image, font };
-        for (i, width) in data[4..].chunks_exact(4).take(256).enumerate() {
-            let width = f32::from_le_bytes([width[0], width[1], width[2], width[3]]);
+        for (i, width) in data[4..].as_chunks::<4>().0.iter().take(256).enumerate() {
+            let width = f32::from_le_bytes(*width);
             if let Some(c) = char::from_u32(u32::from(high) << 8 | i as u32) {
                 out.push(page.glyph(i as u32, c, width));
             }

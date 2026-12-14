@@ -35,9 +35,12 @@ pub struct Form {
     pub labels: Vec<String>,
 }
 
+/// A form file's name, and the form or why it could not be read.
+type Loaded = (String, Result<Form, String>);
+
 impl Form {
-    /// One form file, or every `*.json` of a folder in name order; each with its name, read or not.
-    pub fn load(path: &Path) -> Result<Vec<(String, Result<Self, String>)>, String> {
+    /// One form file, or every `*.json` of a folder in name order.
+    pub fn load(path: &Path) -> Result<Vec<Loaded>, String> {
         let mut files: Vec<PathBuf> = if path.is_dir() {
             std::fs::read_dir(path)
                 .map_err(|e| format!("{}: {e}", path.display()))?
