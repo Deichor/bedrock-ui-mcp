@@ -1,0 +1,14 @@
+{
+  "ids": ["about", "name", "lanterns", "speed", "flag"],
+  "form": {
+    "type": "custom_form",
+    "title": "Ship log",
+    "content": [
+      {"type": "label", "text": "Write down how the ship should sail."},
+      {"type": "input", "text": "Ship name", "placeholder": "Sea Otter", "default": ""},
+      {"type": "toggle", "text": "Light the lanterns at night", "default": true},
+      {"type": "slider", "text": "Speed", "min": 1, "max": 10, "step": 1, "default": 4},
+      {"type": "dropdown", "text": "Flag", "options": ["Red", "Blue", "White"], "default": 1}
+    ]
+  }
+}

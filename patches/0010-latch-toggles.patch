@@ -1,0 +1,53 @@
+diff --git a/crates/json-ui/src/bind/apply.rs b/crates/json-ui/src/bind/apply.rs
+index 61adbc1..e901a06 100644
+--- a/crates/json-ui/src/bind/apply.rs
++++ b/crates/json-ui/src/bind/apply.rs
+@@ -38,6 +38,9 @@ impl Binder<'_> {
+                     changed
+                 }
+                 Condition::Once if host_owned_text(control, binding) => true,
++                // bedrock-ui patch: every rebind starts with fresh `once` memory, so without
++                // this the binding undoes what a tap wrote and a latch toggle never stays on.
++                Condition::Once if self.component_owns(binding, scope) => false,
+                 Condition::Once => {
+                     let waiting = binding
+                         .collection()
+@@ -55,6 +58,24 @@ impl Binder<'_> {
+         }
+     }
+ 
++    /// bedrock-ui patch: whether the control's component already wrote what `binding` sets.
++    fn component_owns(&self, binding: &Binding, scope: &Scope) -> bool {
++        let (Kind::Global { source, rename } | Kind::Collection { source, rename, .. }) =
++            &binding.kind
++        else {
++            return false;
++        };
++        let target = match (rename.is_empty(), source) {
++            (false, _) => rename,
++            (true, Source::Simple(name)) => name,
++            (true, Source::Expression { .. }) => return false,
++        };
++        self.data
++            .components
++            .bag(&scope.layout_key)
++            .is_some_and(|bag| bag.contains_key(target.as_str()))
++    }
++
+     fn run(
+         &self,
+         control: &ResolvedControl,
+@@ -170,6 +191,13 @@ impl Binder<'_> {
+                 }
+             };
+             native::apply(target, &value, control, own, native);
++            // bedrock-ui patch: a toggle publishes its checked flag, not the text its
++            // expression read, so views that read it by name see the flag.
++            if target == "#toggle_state"
++                && let Some(Value::Bool(checked)) = native.props.get(target)
++            {
++                own.insert(target.to_owned(), Scalar::Bool(*checked));
++            }
+         }
+     }
+ }

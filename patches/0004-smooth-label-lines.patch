@@ -1,0 +1,31 @@
+diff --git a/crates/ui-engine/src/engine/text_paint.rs b/crates/ui-engine/src/engine/text_paint.rs
+index b0f8ad3..171f53c 100644
+--- a/crates/ui-engine/src/engine/text_paint.rs
++++ b/crates/ui-engine/src/engine/text_paint.rs
+@@ -59,6 +59,10 @@ pub fn default_texel_fallback_metrics(face: FontLineMetrics) -> Option<FontLineM
+     })
+ }
+ 
++/// bedrock-ui patch: line pitch and first baseline of smooth labels, in GUI px per font scale.
++/// Unset keeps Cinnabar's own.
++pub static SMOOTH_LABEL_LINES: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
++
+ /// Keeps bitmap spacing and resolves native sizes and effects in the selected face's units.
+ pub(super) fn label_metrics<'a>(
+     mut metrics: TextMetrics,
+@@ -76,6 +80,15 @@ pub(super) fn label_metrics<'a>(
+             metrics.scale = scale;
+             metrics.line_height_64 = height;
+             metrics.baseline_64 = source.ascent_64;
++            // bedrock-ui patch: the glyph size stays; only the pitch and the baseline move.
++            // The baseline includes the label's 1 px origin.
++            if let Some([pitch, base]) = SMOOTH_LABEL_LINES.get() {
++                let f = if factor > 0.0 { factor } else { 1.0 };
++                let h = height as f32;
++                metrics.line_height_64 = (h * pitch / OUTLINE_LABEL_HEIGHT_GUI).round() as u32;
++                metrics.baseline_64 =
++                    (h * (base * f - 1.0) / (OUTLINE_LABEL_HEIGHT_GUI * f)).max(0.0).round() as u32;
++            }
+         }
+     }
+     let shadow_factor = frame_scale.get() / metrics.scale.get();

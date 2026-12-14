@@ -1,0 +1,55 @@
+diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+index 1cde7a9..8572b5f 100644
+--- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
++++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+@@ -911,6 +911,20 @@ fn log_path(
+ }
+ 
+ impl UiPresentationRuntime {
++    /// bedrock-ui patch: whether no texture is being read, decoded or packed, so a picture
++    /// does not depend on how fast the other threads are.
++    #[cfg(feature = "test-support")]
++    pub fn textures_settled(&self) -> bool {
++        self.menu_artwork_loader.settled()
++            && self.engine.as_deref().is_none_or(|engine| !engine.image_work_in_flight())
++    }
++
++    /// bedrock-ui patch: the form engine, for reports.
++    #[cfg(feature = "test-support")]
++    pub fn form_engine(&self) -> Option<&ui_engine::engine::FormEngine> {
++        self.engine.as_deref()
++    }
++
+     /// Borrows the loaded UI carrier for the app panorama adapter.
+     pub fn ui_assets(&self) -> Option<&assets::RuntimeUiAssets> {
+         self.engine.as_deref().map(|engine| engine.assets())
+diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
+index 4849880..513cfe0 100644
+--- a/crates/ui-engine/src/engine/server_form.rs
++++ b/crates/ui-engine/src/engine/server_form.rs
+@@ -100,6 +100,25 @@ impl FormEngine {
+         (drawn, missing)
+     }
+ 
++    /// bedrock-ui patch: controls in the last form's bound tree, and draw nodes.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn form_node_count(&self) -> (usize, usize) {
++        fn count(control: &ResolvedControl) -> usize {
++            1 + control.children.iter().map(count).sum::<usize>()
++        }
++        let bound = self.cache.iter().filter_map(|cache| cache.bound.as_ref()).map(count).sum();
++        let draws = self
++            .cache
++            .iter()
++            .flat_map(|cache| cache.laid.iter())
++            .map(|laid| match &laid.render {
++                FormLayout::Static(render) => render.nodes.len(),
++                FormLayout::Geometry(layout) => layout.current().nodes.len(),
++            })
++            .sum();
++        (bound, draws)
++    }
++
+     /// Renders `model` with supported layout animations; returns none without its template.
+     pub fn render(
+         &mut self,

@@ -1,75 +1,71 @@
-# jsonui-render-mcp
+# bedrock-ui-mcp
 
-An MCP server that draws Minecraft Bedrock **JSON UI** screens, so a resource pack's layout can be
-looked at without a device.
+See and click your Minecraft Bedrock menus without opening the game. This MCP server takes a server form
+and your resource packs, draws the menu as the client would, and can press its buttons.
 
-It reads the pack you produced and Mojang's real UI files, expands `@` inheritance and `$variables`,
-and reports anything it does not implement instead of guessing.
+![Pressing a button in the example menu opens the next one](docs/harbor.gif)
 
-## Setup
+> **Noncommercial use only.** The drawing engine is [Cinnabar](https://github.com/cinnabar-mc/cinnabar),
+> an open Bedrock client under the PolyForm Noncommercial License. See [License](#license).
 
-    pip install mcp pillow
+## What you can ask for
 
-Then call the `setup_samples` tool once. It sparse-clones [Mojang/bedrock-samples][s] for the vanilla
-UI definitions and textures. Nothing from Mojang is bundled here.
+- "Draw `shop.json` with my pack at phone and 4K size. Does any text leave its box?"
+- "Which textures are missing in this menu?"
+- "Press Trade, then Stay. What does the client send, and which sounds play?"
+- "Draw every form in `forms/` and list the ones with problems."
 
-[s]: https://github.com/Mojang/bedrock-samples
+## Install
 
-Environment:
+You need Python 3.10+, git and [Rust](https://rustup.rs). Windows also needs the Visual Studio C++ build
+tools, Linux needs `libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`.
 
-| Variable | Default | What |
-|---|---|---|
-| `BEDROCK_SAMPLES` | `~/.cache/bedrock-samples` | the clone above |
-| `MINECRAFT_FONT` | `~/.aseprite-mcp/fonts/minecraft` | a folder with `font.json`, `ascii.png` |
+    git clone https://github.com/Deichor/bedrock-ui-mcp
+    cd bedrock-ui-mcp
+    pip install -e .
+    bedrock-ui setup --accept-eula
+    claude mcp add bedrock-ui -- bedrock-ui serve
 
-Register it:
+Setup downloads Cinnabar and Mojang's public UI files and builds the engine, which takes a while and about
+2.5 GB. `--accept-eula` means you accept the [Minecraft EULA](https://www.minecraft.net/eula) for Mojang's
+files. Keep the clone, the engine is built from it.
 
-```json
-{
-  "mcpServers": {
-    "jsonui-render": {
-      "command": "python3",
-      "args": ["/path/to/jsonui-render-mcp/server.py"]
-    }
-  }
-}
-```
+Try it without an MCP client:
+
+    bedrock-ui render examples/forms --pack examples/pack --size android --out out
 
 ## Tools
 
-| Tool | What |
+| Tool | What it does |
 |---|---|
-| `setup_samples` | clone Mojang's UI files |
-| `list_screens` | the screens a pack dump defines |
-| `render_screen` | draw one, with the form's captions and icons |
-| `render_control` | draw any control by name, including Mojang's own |
-| `check_anchors` | hold the anchor rule to Mojang's dialogs |
+| `setup` | builds the engine and shows the progress |
+| `render_form` | draws one form; returns the picture and a report |
+| `render_forms` | draws a folder of forms at several sizes |
+| `interact` | taps, scrolls, drags and types; returns the last picture, the sounds and the client's answer |
+| `render_control` | draws a single control |
+| `list_controls` | lists the controls in your packs |
+| `list_rules` | lists the known quirks of the real client that are copied |
 
-## The pack dump
+The report has the box of every text, missing textures, the number of controls and everything that can be
+tapped. Form files, screen sizes and scripts are described in [docs/usage.md](docs/usage.md).
 
-`render_screen` reads a directory your build writes:
+## How accurate is it?
 
-    controls.json          name -> control
-    screens.json           [{name, width, height, body, title, background, marker}]
-    textures/*.png         your own textures, flat
-    textures/nineslice.json   name -> border, as an int or [l, t, r, b]
+In a comparison with 4K screenshots of one menu, panels had the same size and text was within 1 %. Cinnabar
+does not copy every quirk of the real client, so this project adds the ones we found as
+[rules](docs/rules.md).
 
-## Two things worth knowing
+It only draws server forms, not the HUD or chests. Minecraft's own pixel font is a look-alike, and some
+touch behaviour is assumed. The [full list of gaps](docs/accuracy.md) is short and worth reading. When the
+game and this tool disagree, the game is right.
 
-- `layer` orders a sibling group and nothing wider. A screen-wide depth and an accumulating one both
-  look plausible and both contradict a device. What a sibling is ordered by is its **subtree's**
-  deepest layer, not the number on its own root: a plate whose recess carries 20 sits behind a
-  figure whose panel carries nothing, and by their own numbers the recess would paint over it.
-- The anchor rule is: the child's `anchor_to` point lands on the parent's `anchor_from` point, then
-  the offset applies. `check_anchors` holds the renderer to it.
+## License
 
-## What it does not do yet
+- The engine you build contains Cinnabar, so it falls under the
+  [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). Its
+  source is not in this repo; our changes to it are in [patches/](patches/NOTICE.md).
+- Nothing from Mojang is in this repo. Setup downloads those files to your machine.
 
-- `clips_children` is honoured, but only where the window measures: `fill` and `common.scrolling_panel`'s
-  own internals are not modelled, so a scroll view port comes out nought by nought. Those are
-  reported and drawn unclipped — the content appears at full height, over whatever is beneath it.
-- Bindings other than a form's caption and texture.
-- `%cm` is read as the content size, not the largest child.
-- Item pictures come from vanilla paths only.
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
 
-A device is still ground truth. When the two disagree, this is wrong.
+Working on the code? See [docs/development.md](docs/development.md).

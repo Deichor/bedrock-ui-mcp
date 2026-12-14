@@ -1,0 +1,34 @@
+diff --git a/crates/render-model/src/ui_textures.rs b/crates/render-model/src/ui_textures.rs
+index 48e471f..8461f38 100644
+--- a/crates/render-model/src/ui_textures.rs
++++ b/crates/render-model/src/ui_textures.rs
+@@ -32,7 +32,8 @@ pub const UI_SESSION_ICON_PAGE_OFFSET: usize =
+ pub const UI_SESSION_GLYPH_PAGE_OFFSET: usize = UI_SESSION_ICON_PAGE_OFFSET + 1;
+ pub const UI_SESSION_GLYPH_PAGES: usize = 8;
+ /// Dynamic pages reserved for server resource-pack UI textures.
+-pub const UI_SERVER_UI_PAGES: usize = 8;
++// bedrock-ui patch: 8 pages cannot hold packs with many 4K textures, which then draw nothing.
++pub const UI_SERVER_UI_PAGES: usize = 64;
+ /// Dynamic pages reserved for a client part's modal textures.
+ pub const UI_MODAL_UI_PAGES: usize = 4;
+ /// Dynamic pages reserved for a player mod's screen textures.
+@@ -75,15 +76,16 @@ pub const UI_LOCAL_FONT_PAGE_SIDE: u32 = 512;
+ pub const UI_LOCAL_ICON_FONT_PAGE_SIDE: u32 = UI_LOCAL_FONT_PAGE_SIDE * 2;
+ const _: () = assert!(UI_LOCAL_ICON_FONT_PAGE_SIDE <= crate::FONT_ATLAS_SIDE);
+ /// Replaceable full-resolution pages after the small ones, for menu artwork.
+-pub const MAX_UI_ART_PAGES: usize = 2;
++pub const MAX_UI_ART_PAGES: usize = 8;
+ pub const UI_ART_PAGE_SIDE: u32 = 1024;
+ /// Original-resolution UI images occupy independent, bounded logical slots.
+ pub const UI_NATIVE_SHEET_PAGE_OFFSET: usize = MAX_UI_DYNAMIC_PAGES + MAX_UI_ART_PAGES;
+-pub const MAX_UI_NATIVE_SHEET_PAGES: usize = 8;
++// bedrock-ui patch: large images past 8 pages or 96 MiB were drawn from small blurry copies.
++pub const MAX_UI_NATIVE_SHEET_PAGES: usize = 48;
+ /// Selected model sources follow fixed producers and share the catalog's layer and byte budgets.
+ pub const UI_SELECTED_MODEL_PAGE_OFFSET: usize =
+     UI_NATIVE_SHEET_PAGE_OFFSET + MAX_UI_NATIVE_SHEET_PAGES;
+-pub const MAX_UI_NATIVE_SHEET_BYTES: usize = 96 * 1024 * 1024;
++pub const MAX_UI_NATIVE_SHEET_BYTES: usize = 1024 * 1024 * 1024;
+ /// Virtual sheets are tiled into ordinary device-supported texture extents.
+ pub const MAX_UI_NATIVE_SHEET_SIDE: u32 = MAX_UI_TEXTURE_SIDE * 4;
+ /// Growth beyond blank extents of bounded skin, model, session-icon and UI-image slots.

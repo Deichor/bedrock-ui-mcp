@@ -1,0 +1,11 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Old Harbor, press effect",
+    "description": "Example pack: a button that sinks and comes back up before the form leaves",
+    "uuid": "5c0f3b0e-7c1d-4b8e-9a53-2f7f6e1f9a21",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [{"type": "resources", "uuid": "c2d9a4f6-1c55-4a3c-8a0e-90d1f6d2b7e4", "version": [1, 0, 0]}]
+}

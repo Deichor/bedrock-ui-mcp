@@ -1,0 +1,84 @@
+diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+index 8572b5f..725a366 100644
+--- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
++++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+@@ -925,6 +925,15 @@ impl UiPresentationRuntime {
+         self.engine.as_deref()
+     }
+ 
++    /// bedrock-ui patch: forms build the parts a pack keeps for touch screens.
++    #[cfg(feature = "test-support")]
++    pub fn set_touch_forms(&mut self, touch: bool) {
++        if let Some(engine) = self.engine.as_deref_mut() {
++            engine.form_context = touch.then(|| engine.context().clone().with_flag("touch", true));
++            engine.cache = None;
++        }
++    }
++
+     /// Borrows the loaded UI carrier for the app panorama adapter.
+     pub fn ui_assets(&self) -> Option<&assets::RuntimeUiAssets> {
+         self.engine.as_deref().map(|engine| engine.assets())
+diff --git a/crates/json-ui/src/form.rs b/crates/json-ui/src/form.rs
+index d6d78c0..a2c57de 100644
+--- a/crates/json-ui/src/form.rs
++++ b/crates/json-ui/src/form.rs
+@@ -768,6 +768,10 @@ pub fn bind_form_over(
+     }
+     let context = form_context(model, context);
+     let mut data = form_data_source(model);
++    // bedrock-ui patch: a touch client scrolls lists by dragging them.
++    if context.vars.get(Variable::Touch.key()) == Some(&serde_json::Value::Bool(true)) {
++        data.set_global("#gesture_control_enabled", Scalar::Bool(true));
++    }
+     data.set_components(components.clone());
+     // Action and custom forms open through the screen's content factory, so a
+     // pack's screen override applies; the bare template is the fallback.
+diff --git a/crates/ui-engine/src/engine.rs b/crates/ui-engine/src/engine.rs
+index a42d8bb..eed56e8 100644
+--- a/crates/ui-engine/src/engine.rs
++++ b/crates/ui-engine/src/engine.rs
+@@ -84,6 +84,8 @@ pub struct FormEngine {
+     pub server_sheet_pages: Vec<render_model::UiTexturePage>,
+     /// Whether a server pack's ui files are layered over the base catalog.
+     pub server_ui: bool,
++    /// bedrock-ui patch: the context forms bind in, when it is not the registry's.
++    pub form_context: Option<Context>,
+     /// The last form's bound tree and laid-out output, reused while unchanged.
+     pub cache: Option<FormCache>,
+     /// Base form resolve/bind and layout passes, excluding sampled geometry refreshes.
+@@ -194,6 +196,7 @@ impl FormEngine {
+             server_pages: Vec::new(),
+             server_sheet_pages: Vec::new(),
+             server_ui: false,
++            form_context: None,
+             cache: None,
+             passes: [0; 2],
+             animator: std::sync::Mutex::default(),
+diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
+index fb8044d..374f5c2 100644
+--- a/crates/ui-engine/src/engine/server_form.rs
++++ b/crates/ui-engine/src/engine/server_form.rs
+@@ -123,7 +123,8 @@ impl FormEngine {
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn bound_form(&self) -> Option<(&json_ui::Catalog, &json_ui::Context, &ResolvedControl)> {
+         let cache = self.cache.as_ref()?;
+-        Some((&cache.catalog, self.registry.context(), cache.bound.as_ref()?))
++        let context = self.form_context.as_ref().unwrap_or(self.registry.context());
++        Some((&cache.catalog, context, cache.bound.as_ref()?))
+     }
+ 
+     /// Renders `model` with supported layout animations; returns none without its template.
+@@ -145,7 +146,12 @@ impl FormEngine {
+                 components: components.clone(),
+                 model: model.clone(),
+                 catalog: Arc::clone(&self.catalog),
+-                bound: bind_form_over(model, &self.catalog, self.registry.context(), components),
++                bound: bind_form_over(
++                    model,
++                    &self.catalog,
++                    self.form_context.as_ref().unwrap_or(self.registry.context()),
++                    components,
++                ),
+                 laid: None,
+                 screen_cancel: json_ui::form_screen_cancel(&self.catalog),
+             });

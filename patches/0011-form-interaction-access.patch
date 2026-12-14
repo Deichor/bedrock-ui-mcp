@@ -1,0 +1,32 @@
+diff --git a/crates/client-ui/src/ui_runtime/forms/engine_input.rs b/crates/client-ui/src/ui_runtime/forms/engine_input.rs
+index 9a3f15d..8f89795 100644
+--- a/crates/client-ui/src/ui_runtime/forms/engine_input.rs
++++ b/crates/client-ui/src/ui_runtime/forms/engine_input.rs
+@@ -513,7 +513,8 @@ fn typed_text_from<C: ChatClipboard>(
+ }
+ 
+ /// The form's screen controller: what each screen event does to its values.
+-fn controller(
++/// bedrock-ui patch: public, so the caller decides which edge answers.
++pub fn controller(
+     runtime: &mut UiRuntime,
+     frame: &EngineFrame,
+     model: &ServerFormModel,
+diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
+index 513cfe0..fb8044d 100644
+--- a/crates/ui-engine/src/engine/server_form.rs
++++ b/crates/ui-engine/src/engine/server_form.rs
+@@ -119,6 +119,13 @@ impl FormEngine {
+         (bound, draws)
+     }
+ 
++    /// bedrock-ui patch: what the last form was built from, and its bound tree.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn bound_form(&self) -> Option<(&json_ui::Catalog, &json_ui::Context, &ResolvedControl)> {
++        let cache = self.cache.as_ref()?;
++        Some((&cache.catalog, self.registry.context(), cache.bound.as_ref()?))
++    }
++
+     /// Renders `model` with supported layout animations; returns none without its template.
+     pub fn render(
+         &mut self,
