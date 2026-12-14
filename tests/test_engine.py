@@ -19,7 +19,7 @@ def fake(tmp_path, monkeypatch):
 def test_passes_arguments_and_reads_lines(fake, tmp_path):
     fake("print('noise'); print(json.dumps({'args': sys.argv[1:]}))")
     seen = []
-    lines = engine.render(["f.json"], ["low", "high.mcpack"], tmp_path, ["pc-4k"], "-a", ["x*"], seen.append)
+    lines = engine.render(["f.json"], ["low", "high.mcpack"], tmp_path, ["pc-4k"], "-a", ["x*"], on_line=seen.append)
     assert lines == seen == [{"args": ["render", "--pack", "low", "--pack", "high.mcpack", "--rules", "-a", "--out",
                                        str(tmp_path), "--form", "f.json", "--size", "pc-4k", "--only", "x*"]}]
 

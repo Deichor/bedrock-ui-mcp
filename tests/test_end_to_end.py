@@ -1,0 +1,142 @@
+"""The tools through a real MCP client session, on the example pack. Skipped until setup was run."""
+
+import base64
+import io
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import anyio
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from PIL import Image
+
+from jsonui_render import paths, setup
+
+pytestmark = pytest.mark.skipif(setup.missing(paths.cache()) is not None, reason="the engine is not built")
+
+PACK = paths.REPO / "examples" / "pack"
+FORMS = paths.REPO / "examples" / "forms"
+PLANK = (205, 168, 112)
+
+
+def call(tool, **arguments):
+    """The tool's result as (is_error, [text or picture, ...])."""
+    async def session():
+        server = StdioServerParameters(command=sys.executable, args=["-m", "jsonui_render", "serve"], cwd=paths.REPO)
+        async with stdio_client(server) as (read, write), ClientSession(read, write) as client:
+            await client.initialize()
+            return (await client.call_tool(tool, arguments)).model_dump(by_alias=True)
+
+    result = anyio.run(session)
+    parts = [Image.open(io.BytesIO(base64.b64decode(c["data"]))) if c["type"] == "image" else c["text"]
+             for c in result["content"]]
+    return result["isError"], parts
+
+
+def ok(tool, **arguments):
+    failed, parts = call(tool, **arguments)
+    assert not failed, parts
+    return parts
+
+
+@pytest.fixture
+def broken_pack(tmp_path):
+    """The example pack as a .mcpack: one texture gone, one icon read minus a read, one unlisted file."""
+    folder = tmp_path / "pack"
+    shutil.copytree(PACK, folder)
+    (folder / "textures/ui/harbor/board.png").unlink()
+    ui = folder / "ui/server_form.json"
+    plain = '"binding_name": "#form_button_texture", "binding_name_override": "#texture", "binding_type": "collection", "binding_collection_name": "form_buttons"'
+    text = ui.read_text(encoding="utf-8")
+    assert plain in text
+    read = plain.replace("#form_button_texture", "#form_button_text").replace('"#texture"', '"#form_button_text"')
+    icon = "(('%.9s' * #form_button_text) - ('%.4s' * #form_button_text))"
+    view = f'"binding_type": "view", "source_property_name": "{icon}", "target_property_name": "#texture"'
+    ui.write_text(text.replace(plain, f"{read}}}, {{{view}"), encoding="utf-8")
+    (folder / "ui/orphan.json").write_text('{"namespace": "orphan", "x": {"type": "panel"}}', encoding="utf-8")
+    return shutil.move(shutil.make_archive(str(tmp_path / "broken"), "zip", folder), tmp_path / "broken.mcpack")
+
+
+def test_setup_says_ready():
+    assert ok("setup")[0].startswith("ready: ")
+
+
+def test_render_form_returns_the_picture_and_a_report(tmp_path):
+    picture, report = ok("render_form", form=str(FORMS / "harbor.json"), packs=[str(PACK)], out=str(tmp_path))
+    report = json.loads(report)
+    assert report["screen"]["gui_size"] == [480, 270]
+    assert [t["text"] for t in report["texts"]] == ["Old Harbor", "Set sail", "Trade with the crew", "Rest at the inn"]
+    assert [(t["index"], t["id"], t["label"]) for t in report["tappable"]] == [
+        (0, "sail", "Set sail"), (1, "trade", "Trade with the crew"), (2, "rest", "Rest at the inn")]
+    assert report["textures"]["missing"] == [] and report["pack_notes"] == []
+    full = Image.open(report["png"]).convert("RGB")
+    assert full.size == (1920, 1080) and picture.width <= 1568
+    x, y, w, h = (v * 4 for v in report["tappable"][0]["box"])
+    assert full.getpixel((int(x + w - 20), int(y + h / 2))) == PLANK
+
+
+def test_every_form_kind_draws_from_inline_json(tmp_path):
+    for name, text in {"leave": "Stay", "ship-log": "Flag"}.items():
+        form = json.loads((FORMS / f"{name}.json").read_text(encoding="utf-8"))
+        _, report = ok("render_form", form=form, packs=[], size="android", out=str(tmp_path / name))
+        assert text in [t["text"] for t in json.loads(report)["texts"]]
+
+
+def test_a_pack_with_problems_is_called_out(broken_pack, tmp_path):
+    forms = tmp_path / "forms"
+    shutil.copytree(FORMS, forms)
+    (forms / "bad.json").write_text('{"type": "poster"}', encoding="utf-8")
+    out = tmp_path / "out"
+    summary = json.loads(ok("render_forms", forms=str(forms), packs=[str(broken_pack)], out=str(out),
+                            sizes=["pc-1080p", "640x400"], only=["harbor", "bad"])[0])
+    assert summary["drawn"] == 2 and (out / "640x400" / "harbor.png").exists()
+    assert [(h["rule"], h["file"]) for h in summary["rule_hits"]] == [("read-minus-read-texture", "ui/server_form.json")]
+    assert "orphan.json" in summary["pack_notes"][0]
+    problems = {p["form"]: p for p in summary["problems"]}
+    assert "want form, modal or custom_form" in problems["bad"]["error"]
+    assert problems["pc-1080p/harbor"]["missing_textures"] == ["textures/ui/harbor/board"]
+
+
+def test_a_rule_can_be_switched_off(broken_pack, tmp_path):
+    def icon(rules):
+        _, report = ok("render_form", form=str(FORMS / "harbor.json"), packs=[str(broken_pack)], rules=rules,
+                       out=str(tmp_path / rules))
+        report = json.loads(report)
+        x, y, _, h = report["tappable"][0]["box"]
+        return Image.open(report["png"]).convert("RGB").getpixel((int((x + 10) * 4), int((y + h / 2 - 6) * 4)))
+
+    assert icon("all") == (248, 0, 248)
+    assert icon("-read-minus-read-texture") != (248, 0, 248)
+
+
+def test_tap_sends_the_buttons_answer(tmp_path):
+    picture, report = ok("interact", form=str(FORMS / "harbor.json"), packs=[str(PACK)], actions=["tap:trade"],
+                         out=str(tmp_path))
+    step = json.loads(report)["interaction"]["steps"][0]
+    assert step["sent_on_down"] + step["sent_on_up"] == ["1"]
+    assert picture.size == (1568, 882)
+
+
+def test_controls_are_listed_and_drawn_alone(tmp_path):
+    listed = json.loads(ok("list_controls", packs=[str(PACK)], contains="harbor_button")[0])
+    assert listed["controls"] == [{"name": "server_form.harbor_button", "type": "button", "base": "common.button"}]
+    _, report = ok("render_control", control="server_form.harbor_face", packs=[str(PACK)], out=str(tmp_path),
+                   size="800x400@1", props={"size": [200, 30], "$face": "textures/ui/harbor/plank"})
+    picture = Image.open(json.loads(report)["png"]).convert("RGB")
+    assert picture.getpixel((400, 200)) == PLANK
+    assert picture.getpixel((400, 220)) != PLANK
+
+
+def test_errors_reach_the_client():
+    failed, parts = call("render_form", form=str(FORMS / "harbor.json"), packs=["no/such/pack.mcpack"])
+    assert failed and "no/such/pack.mcpack" in parts[0]
+    failed, parts = call("render_form", form=str(FORMS / "harbor.json"), packs=[], size="huge")
+    assert failed and "WIDTHxHEIGHT" in parts[0]
+
+
+def test_rules_are_listed():
+    rules = json.loads(ok("list_rules")[0])
+    assert all(rule["id"] and rule["what"] and rule["evidence"] for rule in rules)
