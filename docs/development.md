@@ -11,9 +11,9 @@
    [Minecraft EULA](https://www.minecraft.net/eula) covers these files, so setup stops until you accept it.
 
 Everything goes into `~/.cache/bedrock-ui`, or the folder in `BEDROCK_UI_HOME` (set it in the MCP
-client's `env` for this server too). It takes about
-2.5 GB; `build/` in it can be deleted afterwards, the next setup then compiles everything again. The first
-build takes several minutes and runs at low priority; `--jobs 4` limits it further.
+client's `env` for this server too). It takes about 2.5 GB; `build/` in it can be deleted afterwards, the
+next setup then compiles everything again. The first build takes several minutes and runs at low priority;
+`--jobs 4` limits it further.
 
 Run setup again after updating this repo. It repeats only what changed. If a step fails it says which, and
 `setup.log` in the same folder has the full output. `bedrock-ui status` shows where it is.
@@ -49,6 +49,6 @@ To change a patch, edit the checkout in `~/.cache/bedrock-ui/cinnabar`, build it
 
 ## Dropped from 0.1
 
-This was `jsonui-render-mcp`. The old Python renderer is gone, and with it `setup_samples`, `check_anchors`, `list_screens` and the pack
-dump format (`controls.json`, `screens.json`). Packs are now read as they ship. `render_form` replaces
-`render_screen`, and `list_controls` replaces `list_screens`.
+This was `jsonui-render-mcp`. The old Python renderer is gone, and with it `setup_samples`,
+`check_anchors`, `list_screens` and the pack dump format (`controls.json`, `screens.json`). Packs are now
+read as they ship. `render_form` replaces `render_screen`, and `list_controls` replaces `list_screens`.

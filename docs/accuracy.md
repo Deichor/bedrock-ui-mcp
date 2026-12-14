@@ -18,3 +18,6 @@ Known gaps:
 - `render_control` puts a control outside its parent, so data from a collection is missing.
 
 When the game and this tool disagree, the game is right.
+
+The same form and packs give the same picture every time, whatever was drawn before. The example forms come
+out byte for byte the same on Windows 11 and Ubuntu 24.04. macOS was not tried.

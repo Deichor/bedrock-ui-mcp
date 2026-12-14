@@ -18,13 +18,19 @@ and your resource packs, draws the menu as the client would, and can press its b
 ## Install
 
 You need Python 3.10+, git and [Rust](https://rustup.rs). Windows also needs the Visual Studio C++ build
-tools, Linux needs `libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`.
+tools, Linux a C compiler and Python's venv (`sudo apt install build-essential python3-venv` on Ubuntu).
 
     git clone https://github.com/Deichor/bedrock-ui-mcp
     cd bedrock-ui-mcp
     pip install -e .
     bedrock-ui setup --accept-eula
     claude mcp add bedrock-ui -- bedrock-ui serve
+
+On most Linux systems pip only installs into a virtual environment. Make one before `pip install`, and
+give the MCP client the full path, since it does not know the environment:
+
+    python3 -m venv .venv && source .venv/bin/activate
+    claude mcp add bedrock-ui -- "$PWD/.venv/bin/bedrock-ui" serve
 
 Setup downloads Cinnabar and Mojang's public UI files and builds the engine, which takes a while and about
 2.5 GB. `--accept-eula` means you accept the [Minecraft EULA](https://www.minecraft.net/eula) for Mojang's
