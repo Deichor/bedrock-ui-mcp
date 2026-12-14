@@ -1,7 +1,7 @@
-# Setup copies this crate into a Cinnabar checkout (tools/jsonui-render) and builds it there.
+# Setup copies this crate into a Cinnabar checkout (tools/bedrock-ui-engine) and builds it there.
 # The built binary links Cinnabar, so it is under PolyForm Noncommercial 1.0.0: see patches/NOTICE.md.
 [package]
-name = "jsonui-render"
+name = "bedrock-ui-engine"
 version = "0.2.0"
 edition = "2024"
 publish = false

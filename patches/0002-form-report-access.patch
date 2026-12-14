@@ -1,12 +1,12 @@
 diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-index 1cde7a9..b0b1cdf 100644
+index 1cde7a9..8572b5f 100644
 --- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
 +++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
 @@ -911,6 +911,20 @@ fn log_path(
  }
  
  impl UiPresentationRuntime {
-+    /// jsonui-render patch: whether no texture is being read, decoded or packed, so a picture
++    /// bedrock-ui patch: whether no texture is being read, decoded or packed, so a picture
 +    /// does not depend on how fast the other threads are.
 +    #[cfg(feature = "test-support")]
 +    pub fn textures_settled(&self) -> bool {
@@ -14,7 +14,7 @@ index 1cde7a9..b0b1cdf 100644
 +            && self.engine.as_deref().is_none_or(|engine| !engine.image_work_in_flight())
 +    }
 +
-+    /// jsonui-render patch: the form engine, for reports.
++    /// bedrock-ui patch: the form engine, for reports.
 +    #[cfg(feature = "test-support")]
 +    pub fn form_engine(&self) -> Option<&ui_engine::engine::FormEngine> {
 +        self.engine.as_deref()
@@ -24,14 +24,14 @@ index 1cde7a9..b0b1cdf 100644
      pub fn ui_assets(&self) -> Option<&assets::RuntimeUiAssets> {
          self.engine.as_deref().map(|engine| engine.assets())
 diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
-index 4849880..7efa485 100644
+index 4849880..513cfe0 100644
 --- a/crates/ui-engine/src/engine/server_form.rs
 +++ b/crates/ui-engine/src/engine/server_form.rs
 @@ -100,6 +100,25 @@ impl FormEngine {
          (drawn, missing)
      }
  
-+    /// jsonui-render patch: controls in the last form's bound tree, and draw nodes.
++    /// bedrock-ui patch: controls in the last form's bound tree, and draw nodes.
 +    #[cfg(any(test, feature = "test-support"))]
 +    pub fn form_node_count(&self) -> (usize, usize) {
 +        fn count(control: &ResolvedControl) -> usize {

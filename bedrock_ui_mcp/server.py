@@ -10,8 +10,8 @@ from pathlib import Path
 import anyio
 from PIL import Image as Picture
 
-from jsonui_render import engine, setup
-from jsonui_render.paths import cache
+from bedrock_ui_mcp import engine, setup
+from bedrock_ui_mcp.paths import cache
 
 try:  # mcp 2.x
     from mcp.server.mcpserver import Context, Image, MCPServer
@@ -23,7 +23,7 @@ except ImportError:  # mcp 1.x
 # Clients shrink bigger pictures anyway; the file on disk keeps its full size.
 MAX_SIDE = 1568
 
-server = MCPServer("jsonui-render")
+server = MCPServer("bedrock-ui")
 
 
 def tool(function):
@@ -41,7 +41,7 @@ def tool(function):
 def _out(out: str) -> Path:
     if out:
         return Path(out)
-    base = Path(tempfile.gettempdir()) / "jsonui-render"
+    base = Path(tempfile.gettempdir()) / "bedrock-ui"
     base.mkdir(exist_ok=True)
     return Path(tempfile.mkdtemp(prefix=time.strftime("%H%M%S-"), dir=base))
 

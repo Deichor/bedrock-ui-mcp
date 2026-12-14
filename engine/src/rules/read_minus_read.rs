@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{Hit, READ_MINUS_READ};
 use crate::packs::Pack;
 
-const CHECKER: &str = "textures/ui/jsonui_render/missing";
+const CHECKER: &str = "textures/ui/bedrock_ui/missing";
 
 pub fn apply(packs: &mut [Pack]) -> Vec<Hit> {
     let mut hits = Vec::new();

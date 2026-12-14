@@ -1,16 +1,16 @@
-"""The same tools without an MCP client: `jsonui-render setup|render|interact|controls|rules|serve`."""
+"""The same tools without an MCP client: `bedrock-ui setup|render|interact|controls|rules|serve`."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from jsonui_render import engine, setup
-from jsonui_render.paths import cache
+from bedrock_ui_mcp import engine, setup
+from bedrock_ui_mcp.paths import cache
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="jsonui-render", description="Draws Minecraft Bedrock server forms offline.")
+    parser = argparse.ArgumentParser(prog="bedrock-ui", description="Draws Minecraft Bedrock server forms offline.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     s = commands.add_parser("setup", help="build the engine, or bring it up to date")
@@ -87,7 +87,7 @@ def _run(args: argparse.Namespace) -> None:
         for note in found["notes"]:
             print(f"! {note}")
     elif args.command == "serve":
-        from jsonui_render.server import main as serve
+        from bedrock_ui_mcp.server import main as serve
 
         serve()
     elif args.command == "render":

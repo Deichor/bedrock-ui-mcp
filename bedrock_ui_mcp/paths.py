@@ -25,7 +25,7 @@ class Cache:
 
     @property
     def engine_copy(self) -> Path:
-        return self.checkout / "tools" / "jsonui-render"
+        return self.checkout / "tools" / "bedrock-ui-engine"
 
     @property
     def build(self) -> Path:
@@ -33,7 +33,7 @@ class Cache:
 
     @property
     def binary(self) -> Path:
-        return self.home / "bin" / exe("jsonui-render")
+        return self.home / "bin" / exe("bedrock-ui-engine")
 
     @property
     def vanilla_ui(self) -> Path:
@@ -53,5 +53,5 @@ def exe(name: str) -> str:
 
 
 def cache() -> Cache:
-    home = os.environ.get("JSONUI_RENDER_HOME")
-    return Cache(Path(home).resolve() if home else Path.home() / ".cache" / "jsonui-render")
+    home = os.environ.get("BEDROCK_UI_HOME")
+    return Cache(Path(home).resolve() if home else Path.home() / ".cache" / "bedrock-ui")

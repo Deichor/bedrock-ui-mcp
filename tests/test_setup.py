@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from jsonui_render import paths, setup
+from bedrock_ui_mcp import paths, setup
 
 
 BASE = b"one\n" + b"-\n" * 9 + b"two\n"

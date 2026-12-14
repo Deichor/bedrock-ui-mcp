@@ -14,7 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 
-from jsonui_render import paths, setup
+from bedrock_ui_mcp import paths, setup
 
 pytestmark = pytest.mark.skipif(setup.missing(paths.cache()) is not None, reason="the engine is not built")
 
@@ -26,8 +26,8 @@ PLANK = (205, 168, 112)
 def call(tool, **arguments):
     """The tool's result as (is_error, [text or picture, ...])."""
     async def session():
-        # the client passes on only a few variables by itself, and not JSONUI_RENDER_HOME
-        server = StdioServerParameters(command=sys.executable, args=["-m", "jsonui_render", "serve"], cwd=paths.REPO,
+        # the client passes on only a few variables by itself, and not BEDROCK_UI_HOME
+        server = StdioServerParameters(command=sys.executable, args=["-m", "bedrock_ui_mcp", "serve"], cwd=paths.REPO,
                                        env=dict(os.environ))
         async with stdio_client(server) as (read, write), ClientSession(read, write) as client:
             await client.initialize()

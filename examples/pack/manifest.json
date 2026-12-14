@@ -2,7 +2,7 @@
   "format_version": 2,
   "header": {
     "name": "Harbor example",
-    "description": "A made-up menu for jsonui-render",
+    "description": "A made-up menu for bedrock-ui",
     "uuid": "5a0d4c0e-6d4e-4a52-9b7d-0d7e2b6f1c11",
     "version": [1, 0, 0],
     "min_engine_version": [1, 21, 0]

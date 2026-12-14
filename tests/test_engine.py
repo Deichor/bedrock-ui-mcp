@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from jsonui_render import engine
+from bedrock_ui_mcp import engine
 
 
 @pytest.fixture

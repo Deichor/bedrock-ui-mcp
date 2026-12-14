@@ -1,12 +1,12 @@
 diff --git a/crates/json-ui/src/bind/apply.rs b/crates/json-ui/src/bind/apply.rs
-index 61adbc1..4336a00 100644
+index 61adbc1..e901a06 100644
 --- a/crates/json-ui/src/bind/apply.rs
 +++ b/crates/json-ui/src/bind/apply.rs
 @@ -38,6 +38,9 @@ impl Binder<'_> {
                      changed
                  }
                  Condition::Once if host_owned_text(control, binding) => true,
-+                // jsonui-render patch: every rebind starts with fresh `once` memory, so without
++                // bedrock-ui patch: every rebind starts with fresh `once` memory, so without
 +                // this the binding undoes what a tap wrote and a latch toggle never stays on.
 +                Condition::Once if self.component_owns(binding, scope) => false,
                  Condition::Once => {
@@ -16,7 +16,7 @@ index 61adbc1..4336a00 100644
          }
      }
  
-+    /// jsonui-render patch: whether the control's component already wrote what `binding` sets.
++    /// bedrock-ui patch: whether the control's component already wrote what `binding` sets.
 +    fn component_owns(&self, binding: &Binding, scope: &Scope) -> bool {
 +        let (Kind::Global { source, rename } | Kind::Collection { source, rename, .. }) =
 +            &binding.kind
@@ -41,7 +41,7 @@ index 61adbc1..4336a00 100644
                  }
              };
              native::apply(target, &value, control, own, native);
-+            // jsonui-render patch: a toggle publishes its checked flag, not the text its
++            // bedrock-ui patch: a toggle publishes its checked flag, not the text its
 +            // expression read, so views that read it by name see the flag.
 +            if target == "#toggle_state"
 +                && let Some(Value::Bool(checked)) = native.props.get(target)

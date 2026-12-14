@@ -13,8 +13,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from threading import Event, Thread
 
-from jsonui_render import process
-from jsonui_render.paths import CINNABAR_COMMIT, CINNABAR_URL, ENGINE_SOURCE, PATCHES, REPO, Cache, exe
+from bedrock_ui_mcp import process
+from bedrock_ui_mcp.paths import CINNABAR_COMMIT, CINNABAR_URL, ENGINE_SOURCE, PATCHES, REPO, Cache, exe
 
 STEPS = ["tools", "clone", "patch", "build", "assets"]
 CARRIERS = "ui,lang,font,font-ten,font-seven,font-five,font-five-bold,font-smooth"
@@ -149,7 +149,7 @@ def _edits(checkout: Path) -> bytes:
 
 
 def _applied(checkout: Path) -> Path:
-    return checkout / ".git" / "jsonui-render-patches.json"
+    return checkout / ".git" / "bedrock-ui-patches.json"
 
 
 def _sha(data: bytes) -> str:
@@ -207,7 +207,7 @@ def build(cache: Cache, run: Runner, jobs: int | None, test: bool = False) -> No
             seen += 1
             run.progress("build", f"{seen} crates so far, now {line.split()[1]}")
 
-    crates = ["-p", "asset-compiler", "--bin", "assetc", "-p", "jsonui-render", "--bin", "jsonui-render"]
+    crates = ["-p", "asset-compiler", "--bin", "assetc", "-p", "bedrock-ui-engine", "--bin", "bedrock-ui-engine"]
     limit = ["-j", str(jobs)] if jobs else []
     # line tables only help debugging the engine, and cost gigabytes
     env = {"CARGO_TARGET_DIR": str(cache.build), "CARGO_BUILD_BUILD_DIR": str(cache.build),
@@ -215,9 +215,9 @@ def build(cache: Cache, run: Runner, jobs: int | None, test: bool = False) -> No
     run(["cargo", "build", *crates, *limit], "Building the engine", cwd=cache.checkout, env=env, on_line=on_line)
     if test:
         run.progress("build", "the engine's own tests")
-        run(["cargo", "test", "-p", "jsonui-render", *limit], "The engine's tests", cwd=cache.checkout, env=env,
+        run(["cargo", "test", "-p", "bedrock-ui-engine", *limit], "The engine's tests", cwd=cache.checkout, env=env,
             on_line=lambda line: run.progress("build", line) if line.startswith("test ") else None)
-    install(cache.build / "debug" / exe("jsonui-render"), cache.binary)
+    install(cache.build / "debug" / exe("bedrock-ui-engine"), cache.binary)
 
 
 def install(built: Path, binary: Path) -> None:
@@ -310,8 +310,8 @@ def run(cache: Cache, accept_eula: bool, jobs: int | None = None, keep_edits: bo
 def start(cache: Cache, jobs: int | None) -> None:
     """Runs setup in its own process, which outlives the MCP client's timeout. Returns once it reports."""
     asked = time.time()
-    args = [sys.executable, "-m", "jsonui_render", "setup", "--accept-eula", *(["--jobs", str(jobs)] if jobs else [])]
-    process.start_detached(args, cwd=REPO, env={**os.environ, "JSONUI_RENDER_HOME": str(cache.home)})
+    args = [sys.executable, "-m", "bedrock_ui_mcp", "setup", "--accept-eula", *(["--jobs", str(jobs)] if jobs else [])]
+    process.start_detached(args, cwd=REPO, env={**os.environ, "BEDROCK_UI_HOME": str(cache.home)})
     while read_state(cache).get("beat", 0) < asked:
         if time.time() > asked + 30:
             raise SetupError(f"Setup did not start. Try it in a terminal: {' '.join(args)}")

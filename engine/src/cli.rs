@@ -1,10 +1,10 @@
-//! jsonui-render render   --pack P... --form F... --out DIR [--size S]... [--only a,b*] [--rules R]
+//! bedrock-ui-engine render   --pack P... --form F... --out DIR [--size S]... [--only a,b*] [--rules R]
 //!                        [--control NAMESPACE.NAME [--props JSON]]
 //!   --control draws only that control, with the form as its data and the properties in JSON set on it.
-//! jsonui-render interact --pack P... --form F... --out DIR --do ACTION... [--script FILE] [--size S] [--touch] [--rules R]
+//! bedrock-ui-engine interact --pack P... --form F... --out DIR --do ACTION... [--script FILE] [--size S] [--touch] [--rules R]
 //!   opens the first form; the script's "next" can open the others.
-//! jsonui-render controls --pack P... [--filter TEXT] [--vanilla]
-//! jsonui-render rules
+//! bedrock-ui-engine controls --pack P... [--filter TEXT] [--vanilla]
+//! bedrock-ui-engine rules
 //!
 //! P: pack folder or .mcpack/.zip, lowest first. F: form file or a folder of them (see forms.rs).
 //! S: see screen.rs. R: see rules/mod.rs. ACTION, FILE: see interact/script.rs.

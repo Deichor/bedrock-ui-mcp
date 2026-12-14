@@ -7,8 +7,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from threading import Thread
 
-from jsonui_render import process, setup
-from jsonui_render.paths import cache
+from bedrock_ui_mcp import process, setup
+from bedrock_ui_mcp.paths import cache
 
 
 class EngineError(Exception):
