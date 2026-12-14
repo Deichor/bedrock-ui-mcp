@@ -301,10 +301,14 @@ def run(cache: Cache, accept_eula: bool, jobs: int | None = None, keep_edits: bo
 
 
 def start(cache: Cache, jobs: int | None) -> None:
-    """Runs setup in its own process, which outlives an MCP client's timeout."""
+    """Runs setup in its own process, which outlives the MCP client's timeout. Returns once it reports."""
+    asked = time.time()
     args = [sys.executable, "-m", "jsonui_render", "setup", "--accept-eula", *(["--jobs", str(jobs)] if jobs else [])]
-    subprocess.Popen(args, cwd=REPO, env={**os.environ, "JSONUI_RENDER_HOME": str(cache.home)},
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **process.options())
+    process.start_detached(args, cwd=REPO, env={**os.environ, "JSONUI_RENDER_HOME": str(cache.home)})
+    while read_state(cache).get("beat", 0) < asked:
+        if time.time() > asked + 30:
+            raise SetupError(f"Setup did not start. Try it in a terminal: {' '.join(args)}")
+        time.sleep(0.2)
 
 
 def describe(state: dict) -> str:

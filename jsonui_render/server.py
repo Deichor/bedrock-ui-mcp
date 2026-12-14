@@ -94,8 +94,10 @@ async def setup_tool(ctx: Context, accept_minecraft_eula: bool = False, jobs: in
     if not setup.running(here):
         if not accept_minecraft_eula and not here.vanilla_ui.exists():
             return setup.NEEDS_EULA
-        setup.start(here, jobs or None)
-        await anyio.sleep(3)
+        try:
+            await anyio.to_thread.run_sync(setup.start, here, jobs or None)
+        except setup.SetupError as error:
+            raise ToolError(str(error)) from error
     deadline = time.monotonic() + wait_seconds
     while setup.running(here) and time.monotonic() < deadline:
         state = setup.read_state(here)
