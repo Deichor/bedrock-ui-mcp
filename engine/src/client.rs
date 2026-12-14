@@ -2,9 +2,10 @@
 //! Input lives in `interact/input.rs`.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use client_ui::ui_runtime::presentation::UiPresentationRuntime;
-use client_ui::ui_runtime::presentation::forms::{pack_harness, snapshot};
+use client_ui::ui_runtime::presentation::forms::{ServerUiPack, pack_harness, snapshot};
 use client_ui::ui_runtime::{SequencedUiEvent, UiRuntime};
 use image::RgbaImage;
 use player_state::PlayerState;
@@ -16,6 +17,9 @@ use crate::fonts::{self, SmoothFont};
 use crate::packs::{self, Pack};
 use crate::screen::Screen;
 
+/// Builds on the way to `Client::SETTLE_MS`.
+const STEPS: u64 = 15;
+
 pub struct Client {
     pub(crate) runtime: UiRuntime,
     pub(crate) presentation: UiPresentationRuntime,
@@ -24,6 +28,7 @@ pub struct Client {
     form_id: u32,
     sequence: u64,
     empty: Option<RgbaImage>,
+    server_pack: ServerUiPack,
 }
 
 /// A drawn label and where it is, in real px.
@@ -43,13 +48,14 @@ impl Client {
     pub fn new(packs: &[Pack], smooth: SmoothFont, screen: &Screen) -> Result<Self, String> {
         let mut presentation =
             pack_harness::engine_presentation().ok_or("the vanilla assets are missing; run setup again")?;
-        presentation.set_server_ui_pack(&packs::server_ui_pack(packs));
+        let server_pack = packs::server_ui_pack(packs);
+        presentation.set_server_ui_pack(&server_pack);
         presentation.set_gui_scale_preference(screen.gui_scale);
         presentation.set_touch_forms(screen.touch);
         let mut runtime = pack_harness::menu_runtime();
         runtime.set_session_glyphs(Some(fonts::glyphs(packs, smooth)));
         let (player, pixels) = (PlayerState::new(1), screen.pixels);
-        Ok(Self { runtime, presentation, player, pixels, form_id: 100, sequence: 0, empty: None })
+        Ok(Self { runtime, presentation, player, pixels, form_id: 100, sequence: 0, empty: None, server_pack })
     }
 
     /// Opens a form on a fresh session, keeping the loaded packs.
@@ -58,6 +64,7 @@ impl Client {
         self.runtime = pack_harness::menu_runtime();
         self.runtime.set_session_glyphs(Some(glyphs));
         self.player = PlayerState::new(1);
+        self.restart_animations();
         self.form_id += 1;
         self.sequence += 1;
         let packet = protocol::test_support::packets::modal_form_request_packet(self.form_id, form_json);
@@ -102,20 +109,51 @@ impl Client {
         Ok(self.empty.insert(image?).clone())
     }
 
-    /// Builds frames until textures load and entrances finish; the frame at `SETTLE_MS`.
+    /// Loads the packs anew. The engine keeps a limited number of textures, so without this a form's
+    /// picture depends on the forms drawn before it.
+    pub fn reload_packs(&mut self) {
+        self.presentation.set_server_ui_pack(&self.server_pack);
+    }
+
+    /// Without this a form goes on with the animations of the one before it.
+    fn restart_animations(&mut self) {
+        if let Some(mut animator) = self.presentation.form_animator() {
+            *animator = json_ui::Animator::new();
+        }
+    }
+
+    /// The open form at `SETTLE_MS`, with its textures loaded and its entrance played.
     pub fn settled(&mut self) -> Result<RgbaImage, String> {
-        self.warm();
+        self.warm()?;
+        for step in 0..STEPS {
+            self.build(step * Self::SETTLE_MS / STEPS)?;
+        }
         self.frame(Self::SETTLE_MS)
     }
 
-    /// Builds frames until the open form's textures have loaded.
-    pub fn warm(&mut self) {
-        const STEPS: u64 = 15;
-        for step in 0..STEPS {
-            // textures load on other threads after a build asks for them; rasterizing is the slow part
-            let _ = self.build(step * Self::SETTLE_MS / STEPS);
-            std::thread::sleep(std::time::Duration::from_millis(30));
+    /// Builds the open form until every texture it shows up to `SETTLE_MS` has loaded, then puts its
+    /// animations back to the start.
+    pub fn warm(&mut self) -> Result<(), String> {
+        // A build asks for one or two textures, other threads read and decode them in turns, and later
+        // builds pick them up. The engine repeats a build whose time did not change, so the clock moves.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (mut before, mut quiet_passes) = (None, 0);
+        while quiet_passes < 2 && Instant::now() < deadline {
+            let mut quiet = true;
+            for step in 0..=STEPS {
+                self.build(step * Self::SETTLE_MS / STEPS)?;
+                while !self.presentation.textures_settled() && Instant::now() < deadline {
+                    quiet = false;
+                    std::thread::sleep(Duration::from_millis(1));
+                    self.build(step * Self::SETTLE_MS / STEPS)?;
+                }
+            }
+            let after = self.presentation.form_engine().map(|engine| engine.texture_stamp());
+            quiet_passes = if quiet && after == before { quiet_passes + 1 } else { 0 };
+            before = after;
         }
+        self.restart_animations();
+        Ok(())
     }
 
     /// Every label of the last frame, scrolled out of view or not.

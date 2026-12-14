@@ -103,6 +103,24 @@ def test_a_pack_with_problems_is_called_out(broken_pack, tmp_path):
     assert problems["pc-1080p/harbor"]["missing_textures"] == ["textures/ui/harbor/board"]
 
 
+def test_a_form_does_not_go_on_with_the_animations_of_the_one_before(tmp_path):
+    pack, forms, out = tmp_path / "pack", tmp_path / "forms", tmp_path / "out"
+    shutil.copytree(PACK, pack)
+    ui = pack / "ui/server_form.json"
+    text, title = ui.read_text(encoding="utf-8"), '"offset": [0, 12],'
+    assert title in text
+    slide = '"slide": {"anim_type": "offset", "from": [0, 12], "to": [0, 120], "duration": 4},'
+    text = text.replace(title, '"anims": ["@server_form.slide"],').replace('"long_form": {', f'{slide} "long_form": {{')
+    ui.write_text(text, encoding="utf-8")
+    forms.mkdir()
+    for name in ("first", "second"):
+        shutil.copy(FORMS / "harbor.json", forms / f"{name}.json")
+    ok("render_forms", forms=str(forms), packs=[str(pack)], out=str(out))
+    first, second = (json.loads((out / "pc-1080p" / f"{n}.json").read_text(encoding="utf-8"))["texts"][0]["box"]
+                     for n in ("first", "second"))
+    assert first == second and 40 < first[1] - 51 < 70
+
+
 def test_a_rule_can_be_switched_off(broken_pack, tmp_path):
     def icon(rules):
         _, report = ok("render_form", form=str(FORMS / "harbor.json"), packs=[str(broken_pack)], rules=rules,

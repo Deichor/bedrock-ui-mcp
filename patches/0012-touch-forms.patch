@@ -1,8 +1,8 @@
 diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-index 314c9db..bfc2537 100644
+index b0b1cdf..0c5b063 100644
 --- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
 +++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-@@ -917,6 +917,15 @@ impl UiPresentationRuntime {
+@@ -925,6 +925,15 @@ impl UiPresentationRuntime {
          self.engine.as_deref()
      }
  

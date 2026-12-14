@@ -13,8 +13,8 @@ They are applied in name order:
 | Patch | Why |
 |---|---|
 | `0001-add-engine-crate` | Cargo builds our `engine/` as part of Cinnabar's workspace |
-| `0002-form-report-access` | lets the report read missing textures and control counts |
-| `0003-more-server-texture-pages` | packs with many 4K textures did not fit and drew nothing |
+| `0002-form-report-access` | lets the report read missing textures and control counts, and a picture wait for its textures |
+| `0003-more-server-texture-pages` | packs with many large textures drew some of them blurry or not at all |
 | `0004-smooth-label-lines` | hook for the `smooth-line-pitch` rule |
 | `0010-latch-toggles` | a toggle bound `once` forgot its tap on the next frame, so menus that show a press with one never did |
 | `0011-form-interaction-access` | lets `interact` decide when a press answers and read the form's animations |

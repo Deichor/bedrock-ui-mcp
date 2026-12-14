@@ -51,7 +51,7 @@ pub fn run(client: &mut Client, forms: &[Form], script: &Script, rules: &Rules, 
     client.presentation.set_touch_forms(script.touch);
     for form in forms {
         client.open(&form.json)?;
-        client.warm();
+        client.warm()?;
     }
     let route = |answer: &Answer, form: &Form| {
         let value = answer.value();

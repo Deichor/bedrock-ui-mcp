@@ -50,6 +50,7 @@ pub fn all(scene: &Scene, forms: &[Form], screens: &[Screen], out: &Path) -> Res
 }
 
 fn one(scene: &Scene, client: &mut Client, form: &Form, screen: &Screen, dir: &Path) -> Result<Value, String> {
+    client.reload_packs();
     client.open(&form.json)?;
     let image = client.settled()?;
     if client.layout().is_none() {

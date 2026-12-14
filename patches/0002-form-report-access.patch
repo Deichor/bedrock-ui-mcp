@@ -1,11 +1,19 @@
 diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-index 1cde7a9..314c9db 100644
+index 1cde7a9..b0b1cdf 100644
 --- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
 +++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-@@ -911,6 +911,12 @@ fn log_path(
+@@ -911,6 +911,20 @@ fn log_path(
  }
  
  impl UiPresentationRuntime {
++    /// jsonui-render patch: whether no texture is being read, decoded or packed, so a picture
++    /// does not depend on how fast the other threads are.
++    #[cfg(feature = "test-support")]
++    pub fn textures_settled(&self) -> bool {
++        self.menu_artwork_loader.settled()
++            && self.engine.as_deref().is_none_or(|engine| !engine.image_work_in_flight())
++    }
++
 +    /// jsonui-render patch: the form engine, for reports.
 +    #[cfg(feature = "test-support")]
 +    pub fn form_engine(&self) -> Option<&ui_engine::engine::FormEngine> {
