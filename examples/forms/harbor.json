@@ -1,0 +1,13 @@
+{
+  "ids": ["sail", "trade", "rest"],
+  "form": {
+    "type": "form",
+    "title": "Old Harbor",
+    "content": "",
+    "buttons": [
+      {"text": "Set sail", "image": {"type": "path", "data": "textures/items/map_filled"}},
+      {"text": "Trade with the crew", "image": {"type": "path", "data": "textures/items/emerald"}},
+      {"text": "Rest at the inn", "image": {"type": "path", "data": "textures/items/bed_red"}}
+    ]
+  }
+}

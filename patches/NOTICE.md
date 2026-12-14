@@ -1,0 +1,18 @@
+# Patches to Cinnabar
+
+These patches change [Cinnabar](https://github.com/cinnabar-mc/cinnabar), which is licensed under the
+PolyForm Noncommercial License 1.0.0: <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+
+This repo does not contain Cinnabar. Setup downloads it from its own repository, at commit
+`a42e057e1c47bd1e115bcf8883f6e514ce2cb3f7`, and applies the patches to that copy on your machine. The few
+lines of Cinnabar's code shown as context in a patch, the patched copy and the engine built from it are
+all under Cinnabar's license, so they may be used for noncommercial purposes only.
+
+They are applied in name order:
+
+| Patch | Why |
+|---|---|
+| `0001-add-engine-crate` | Cargo builds our `engine/` as part of Cinnabar's workspace |
+| `0002-form-report-access` | lets the report read missing textures and control counts |
+| `0003-more-server-texture-pages` | packs with many 4K textures did not fit and drew nothing |
+| `0004-smooth-label-lines` | hook for the `smooth-line-pitch` rule |

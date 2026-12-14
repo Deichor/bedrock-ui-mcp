@@ -1,13 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "jsonui-render-mcp"
-version = "0.1.0"
-description = "MCP server that draws Minecraft Bedrock JSON UI screens"
+version = "0.2.0"
+description = "MCP server that draws Minecraft Bedrock server forms from a resource pack's JSON UI"
 requires-python = ">=3.10"
-dependencies = ["mcp", "pillow"]
+dependencies = ["mcp>=1.10", "pillow"]
+
+[project.optional-dependencies]
+test = ["pytest"]
 
 [project.scripts]
-jsonui-render-mcp = "server:main"
+jsonui-render = "jsonui_render.cli:main"
 
 [tool.setuptools]
-packages = ["jsonui"]
-py-modules = ["server"]
+packages = ["jsonui_render"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

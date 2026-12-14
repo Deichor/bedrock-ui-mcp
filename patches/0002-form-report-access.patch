@@ -1,0 +1,47 @@
+diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+index 1cde7a9..314c9db 100644
+--- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
++++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
+@@ -911,6 +911,12 @@ fn log_path(
+ }
+ 
+ impl UiPresentationRuntime {
++    /// jsonui-render patch: the form engine, for reports.
++    #[cfg(feature = "test-support")]
++    pub fn form_engine(&self) -> Option<&ui_engine::engine::FormEngine> {
++        self.engine.as_deref()
++    }
++
+     /// Borrows the loaded UI carrier for the app panorama adapter.
+     pub fn ui_assets(&self) -> Option<&assets::RuntimeUiAssets> {
+         self.engine.as_deref().map(|engine| engine.assets())
+diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
+index 4849880..7efa485 100644
+--- a/crates/ui-engine/src/engine/server_form.rs
++++ b/crates/ui-engine/src/engine/server_form.rs
+@@ -100,6 +100,25 @@ impl FormEngine {
+         (drawn, missing)
+     }
+ 
++    /// jsonui-render patch: controls in the last form's bound tree, and draw nodes.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn form_node_count(&self) -> (usize, usize) {
++        fn count(control: &ResolvedControl) -> usize {
++            1 + control.children.iter().map(count).sum::<usize>()
++        }
++        let bound = self.cache.iter().filter_map(|cache| cache.bound.as_ref()).map(count).sum();
++        let draws = self
++            .cache
++            .iter()
++            .flat_map(|cache| cache.laid.iter())
++            .map(|laid| match &laid.render {
++                FormLayout::Static(render) => render.nodes.len(),
++                FormLayout::Geometry(layout) => layout.current().nodes.len(),
++            })
++            .sum();
++        (bound, draws)
++    }
++
+     /// Renders `model` with supported layout animations; returns none without its template.
+     pub fn render(
+         &mut self,

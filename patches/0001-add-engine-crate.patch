@@ -1,0 +1,12 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index d97ebcd..f90b13f 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -96,6 +96,7 @@ members = [
+     "tools/jsonui-editor",
+     "tools/jsonui-mcp",
+     "tools/ui-snapshot",
++    "tools/jsonui-render",
+     "tools/mcp-stdio",
+     "tools/cinnabar-mcp",
+     "tools/cxb",

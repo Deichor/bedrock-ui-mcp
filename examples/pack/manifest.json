@@ -1,0 +1,11 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Harbor example",
+    "description": "A made-up menu for jsonui-render",
+    "uuid": "5a0d4c0e-6d4e-4a52-9b7d-0d7e2b6f1c11",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [{"type": "resources", "uuid": "c1f3e1b2-92aa-4c43-8f0e-6a1d5b8a7c22", "version": [1, 0, 0]}]
+}
