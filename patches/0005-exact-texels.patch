@@ -1,0 +1,156 @@
+diff --git a/crates/client-ui/src/ui_runtime/presentation/forms/snapshot.rs b/crates/client-ui/src/ui_runtime/presentation/forms/snapshot.rs
+index 7659e71..2949e8e 100644
+--- a/crates/client-ui/src/ui_runtime/presentation/forms/snapshot.rs
++++ b/crates/client-ui/src/ui_runtime/presentation/forms/snapshot.rs
+@@ -110,7 +110,7 @@ fn rasterize_offsets(input: &UiRenderInput, offset: impl Fn(usize) -> [f32; 2])
+                 corners,
+                 Some(projected.map(|projection| projection.repeat_bounds.unwrap_or([0.; 4]))),
+                 projected[0].cull_back_faces,
+-                |[u, v], color, overlay, bounds, coverage, x, y| {
++                |[u, v], texel, color, overlay, bounds, coverage, x, y| {
+                     if x < scissor.x
+                         || y < scissor.y
+                         || x >= scissor.x + scissor.width
+@@ -146,15 +146,9 @@ fn rasterize_offsets(input: &UiRenderInput, offset: impl Fn(usize) -> [f32; 2])
+                     let flags = corners[0].style_flags as u16;
+                     let repeated = flags & render_api::ui_repeat::UI_STYLE_REPEAT != 0;
+                     let uv = if repeated {
+-                        render_api::ui_repeat::decode_uv(
+-                            [u, v],
+-                            [bounds[0] + du, bounds[1] + dv, bounds[2], bounds[3]],
+-                            flags,
+-                            page.dimensions(),
+-                            page.repeat_content(),
+-                        )?
++                        repeated_texel([u, v], bounds, [du, dv], flags, page)?
+                     } else {
+-                        [u + du, v + dv]
++                        [texel[0] + f64::from(du), texel[1] + f64::from(dv)]
+                     };
+                     let mut texel = sample(
+                         page,
+@@ -203,9 +197,9 @@ fn rasterize_offsets(input: &UiRenderInput, offset: impl Fn(usize) -> [f32; 2])
+ }
+ 
+ /// Samples texel centers with nearest or linear filtering, clamped to the page edges.
+-fn sample(page: &UiTexturePage, pixels: &[u8], uv: [f32; 2], linear: bool) -> [u8; 4] {
++fn sample(page: &UiTexturePage, pixels: &[u8], uv: [f64; 2], linear: bool) -> [u8; 4] {
+     let [width, height] = page.dimensions();
+-    let texel = |uv: [f32; 2]| -> [u8; 4] {
++    let texel = |uv: [f64; 2]| -> [u8; 4] {
+         let x = (uv[0].floor() as u32).min(width - 1);
+         let y = (uv[1].floor() as u32).min(height - 1);
+         let at = (y * width + x) as usize;
+@@ -218,7 +212,7 @@ fn sample(page: &UiTexturePage, pixels: &[u8], uv: [f32; 2], linear: bool) -> [u
+         return texel(uv);
+     }
+     let low = uv.map(|value| (value - 0.5).floor());
+-    let mix: [f32; 2] = std::array::from_fn(|axis| uv[axis] - 0.5 - low[axis]);
++    let mix: [f32; 2] = std::array::from_fn(|axis| (uv[axis] - 0.5 - low[axis]) as f32);
+     let taps =
+         [[0., 0.], [1., 0.], [0., 1.], [1., 1.]].map(|at| texel([low[0] + at[0], low[1] + at[1]]));
+     std::array::from_fn(|channel| {
+@@ -230,6 +224,51 @@ fn sample(page: &UiTexturePage, pixels: &[u8], uv: [f32; 2], linear: bool) -> [u
+     })
+ }
+ 
++/// bedrock-ui patch: a pixel centre often falls exactly on the edge of two texels. `f32` rounds it
++/// to one side or the other depending on where the atlas holds the texture, so positions count from
++/// the texture's own corner and rounding noise snaps to the edge.
++fn snap_texel(local: f64) -> f64 {
++    (local * 4096.0).round() / 4096.0
++}
++
++/// bedrock-ui patch: [`render_api::ui_repeat::decode_uv`], counting from the region's own corner.
++fn repeated_texel(
++    coords: [f32; 2],
++    bounds: [f32; 4],
++    offset: [f32; 2],
++    flags: u16,
++    page: &UiTexturePage,
++) -> Option<[f64; 2]> {
++    use render_api::ui_repeat::{UI_STYLE_REPEAT_PAGE, filtered_uv, source_uv};
++    let corner = [0, 1].map(|axis| bounds[axis].min(bounds[axis] + bounds[axis + 2]).round());
++    let region = [
++        bounds[0] - corner[0],
++        bounds[1] - corner[1],
++        bounds[2],
++        bounds[3],
++    ];
++    let mut local = source_uv(coords, region, flags);
++    if flags & u16::from(render_api::UI_STYLE_BILINEAR) != 0 {
++        local = filtered_uv(local, region);
++    }
++    let mut uv = [0, 1].map(|axis| {
++        snap_texel(f64::from(local[axis])) + f64::from(corner[axis]) + f64::from(offset[axis])
++    });
++    if flags & UI_STYLE_REPEAT_PAGE != 0 {
++        let size = page.dimensions();
++        let content = page.repeat_content().unwrap_or([0, 0, size[0], size[1]]);
++        for axis in 0..2 {
++            let (low, high) = (f64::from(content[axis]), f64::from(content[axis + 2]));
++            let size = f64::from(size[axis]);
++            if (uv[axis] < low && low > 0.0) || (uv[axis] >= high && high < size) {
++                return None;
++            }
++            uv[axis] = uv[axis].clamp(0.5, (size - 0.5).max(0.5));
++        }
++    }
++    Some(uv)
++}
++
+ /// Largest local UV derivative along one physical pixel of the shadow triangle.
+ fn shadow_pixel(corners: [UiRenderVertex; 3]) -> f32 {
+     let [a, b, c] = corners;
+@@ -260,7 +299,7 @@ fn fill(
+     mut corners: [UiRenderVertex; 3],
+     repeat_bounds: Option<[[f32; 4]; 3]>,
+     cull_back_faces: bool,
+-    shade: impl Fn([f32; 2], [u8; 4], [f32; 4], [f32; 4], f32, u32, u32) -> Option<[f32; 4]>,
++    shade: impl Fn([f32; 2], [f64; 2], [u8; 4], [f32; 4], [f32; 4], f32, u32, u32) -> Option<[f32; 4]>,
+     invert: bool,
+ ) {
+     let mut repeat_bounds = repeat_bounds.unwrap_or([[0.; 4]; 3]);
+@@ -291,6 +330,10 @@ fn fill(
+     let owns = |weight: f32, from: [f32; 2], to: [f32; 2]| {
+         weight > 0.0 || (weight == 0.0 && top_left(from, to))
+     };
++    let uv_corner: [f32; 2] = std::array::from_fn(|axis| {
++        let uv = corners.map(|corner| corner.uv[axis]);
++        uv[0].min(uv[1]).min(uv[2]).floor()
++    });
+     let min_x = a[0].min(b[0]).min(c[0]).floor().max(0.0) as u32;
+     let min_y = a[1].min(b[1]).min(c[1]).floor().max(0.0) as u32;
+     let max_x = (a[0].max(b[0]).max(c[0]).ceil() as u32).min(image.width());
+@@ -308,6 +351,15 @@ fn fill(
+             let uv = std::array::from_fn(|axis| {
+                 wa * corners[0].uv[axis] + wb * corners[1].uv[axis] + wc * corners[2].uv[axis]
+             });
++            let exact = [[b, c], [c, a], [a, b]].map(|edge| {
++                let [from, to, p] = [edge[0], edge[1], p].map(|at| at.map(f64::from));
++                (to[0] - from[0]) * (p[1] - from[1]) - (to[1] - from[1]) * (p[0] - from[0])
++            });
++            let texel = std::array::from_fn(|axis| {
++                let local = |corner: usize| f64::from(corners[corner].uv[axis] - uv_corner[axis]);
++                let sum = exact[0] * local(0) + exact[1] * local(1) + exact[2] * local(2);
++                snap_texel(sum / exact.iter().sum::<f64>()) + f64::from(uv_corner[axis])
++            });
+             let color = std::array::from_fn(|channel| {
+                 (wa * f32::from(corners[0].color[channel])
+                     + wb * f32::from(corners[1].color[channel])
+@@ -322,12 +374,9 @@ fn fill(
+             let coverage = wa * corners[0].model_light
+                 + wb * corners[1].model_light
+                 + wc * corners[2].model_light;
+-            let bounds = std::array::from_fn(|channel| {
+-                wa * repeat_bounds[0][channel]
+-                    + wb * repeat_bounds[1][channel]
+-                    + wc * repeat_bounds[2][channel]
+-            });
+-            let Some(source) = shade(uv, color, overlay, bounds, coverage, x, y) else {
++            // bedrock-ui patch: the same at every corner, so mixing them would only add noise.
++            let bounds = repeat_bounds[0];
++            let Some(source) = shade(uv, texel, color, overlay, bounds, coverage, x, y) else {
+                 continue;
+             };
+             let target = image.get_pixel_mut(x, y);

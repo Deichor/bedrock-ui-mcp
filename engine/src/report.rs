@@ -44,7 +44,8 @@ fn controls(client: &Client) -> Value {
 
 fn textures(client: &Client) -> Value {
     let Some(engine) = client.presentation.form_engine() else { return Value::Null };
-    let (drawn, missing) = engine.drawn_sprites();
+    let (drawn, mut missing) = engine.drawn_sprites();
+    missing.extend(client.failed_downloads().into_iter().map(Into::into));
     json!({"drawn": drawn.len(), "missing": missing})
 }
 

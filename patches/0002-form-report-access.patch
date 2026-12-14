@@ -1,17 +1,19 @@
 diff --git a/crates/client-ui/src/ui_runtime/presentation/forms.rs b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-index 1cde7a9..8572b5f 100644
+index 1cde7a9..53f1eb6 100644
 --- a/crates/client-ui/src/ui_runtime/presentation/forms.rs
 +++ b/crates/client-ui/src/ui_runtime/presentation/forms.rs
-@@ -911,6 +911,20 @@ fn log_path(
+@@ -911,6 +911,22 @@ fn log_path(
  }
  
  impl UiPresentationRuntime {
-+    /// bedrock-ui patch: whether no texture is being read, decoded or packed, so a picture
-+    /// does not depend on how fast the other threads are.
++    /// bedrock-ui patch: whether no texture is being downloaded, read, decoded or packed, so a
++    /// picture does not depend on how fast the network and the other threads are.
 +    #[cfg(feature = "test-support")]
 +    pub fn textures_settled(&self) -> bool {
 +        self.menu_artwork_loader.settled()
-+            && self.engine.as_deref().is_none_or(|engine| !engine.image_work_in_flight())
++            && self.engine.as_deref().is_none_or(|engine| {
++                !engine.image_work_in_flight() && !engine.textures_pending()
++            })
 +    }
 +
 +    /// bedrock-ui patch: the form engine, for reports.
@@ -23,6 +25,42 @@ index 1cde7a9..8572b5f 100644
      /// Borrows the loaded UI carrier for the app panorama adapter.
      pub fn ui_assets(&self) -> Option<&assets::RuntimeUiAssets> {
          self.engine.as_deref().map(|engine| engine.assets())
+diff --git a/crates/ui-engine/src/atlas/pending_work.rs b/crates/ui-engine/src/atlas/pending_work.rs
+index d5ef0c4..3378e2d 100644
+--- a/crates/ui-engine/src/atlas/pending_work.rs
++++ b/crates/ui-engine/src/atlas/pending_work.rs
+@@ -29,6 +29,14 @@ impl ServerAtlas {
+             })
+     }
+ 
++    /// bedrock-ui patch: whether the last paint left out a texture a later paint will have.
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn textures_pending(&self) -> bool {
++        self.decodes.deferred
++            || self.untracked_remote.get()
++            || !self.loading_remote.borrow().is_empty()
++    }
++
+     /// Whether background image work this atlas submitted has not finished yet, for tests that
+     /// wait for it before comparing frames.
+     #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/ui-engine/src/engine.rs b/crates/ui-engine/src/engine.rs
+index a42d8bb..7b8f507 100644
+--- a/crates/ui-engine/src/engine.rs
++++ b/crates/ui-engine/src/engine.rs
+@@ -272,6 +272,12 @@ impl FormEngine {
+         self.textures.lock().completions_waiting()
+     }
+ 
++    /// bedrock-ui patch: see [`ServerAtlas::textures_pending`](crate::atlas::ServerAtlas::textures_pending).
++    #[cfg(any(test, feature = "test-support"))]
++    pub fn textures_pending(&self) -> bool {
++        self.textures.lock().textures_pending()
++    }
++
+     /// See [`ServerAtlas::image_work_in_flight`](crate::atlas::ServerAtlas::image_work_in_flight).
+     #[cfg(any(test, feature = "test-support"))]
+     pub fn image_work_in_flight(&self) -> bool {
 diff --git a/crates/ui-engine/src/engine/server_form.rs b/crates/ui-engine/src/engine/server_form.rs
 index 4849880..513cfe0 100644
 --- a/crates/ui-engine/src/engine/server_form.rs

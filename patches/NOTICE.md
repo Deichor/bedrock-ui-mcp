@@ -16,6 +16,7 @@ They are applied in name order:
 | `0002-form-report-access` | lets the report read missing textures and control counts, and a picture wait for its textures |
 | `0003-more-server-texture-pages` | packs with many large textures drew some of them blurry or not at all |
 | `0004-smooth-label-lines` | hook for the `smooth-line-pitch` rule |
+| `0005-exact-texels` | a texture drawn at half its size changed with its place on the atlas page, so a form's picture changed with the forms drawn before it |
 | `0010-latch-toggles` | a toggle bound `once` forgot its tap on the next frame, so menus that show a press with one never did |
 | `0011-form-interaction-access` | lets `interact` decide when a press answers and read the form's animations |
 | `0012-touch-forms` | builds a pack's touch branches on phone screens, where lists scroll by dragging |
