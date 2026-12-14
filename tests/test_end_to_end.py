@@ -144,10 +144,9 @@ def test_a_press_shows_while_the_form_leaves(tmp_path):
     assert played["final_answer"]["form_stays_drawn_ms"] == 150
     assert [e["sound"] for e in played["events"] if "sound" in e] == ["random.click"]
     shots = {f["at_ms"]: Image.open(f["png"]).convert("RGB") for f in played["frames"]}
-    edge = (960, 480)  # the row's top edge: board while it is down, plank when it is up
-    opened = Image.open(played["frames"][0]["png"]).convert("RGB")
-    assert shots[0].getpixel(edge) != opened.getpixel(edge)
-    assert shots[140].getpixel(edge) == opened.getpixel(edge)
+    edge, board = (1200, 492), (58, 74, 92)  # 2 GUI px below the row's top, where the board shows while it is down
+    assert shots[0].getpixel(edge) == board
+    assert shots[140].getpixel(edge) != board
     assert len(shots[160].getcolors()) == 1
     assert Image.open(played["animation"]).n_frames > 2
 

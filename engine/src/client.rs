@@ -76,10 +76,6 @@ impl Client {
         self.runtime.apply(&mut self.player, event).map(drop).map_err(|e| format!("open form: {e:?}"))
     }
 
-    pub fn has_form(&self) -> bool {
-        self.runtime.server_forms().active().is_some()
-    }
-
     /// One frame at `now_ms`, rasterized on the CPU.
     pub fn frame(&mut self, now_ms: u64) -> Result<RgbaImage, String> {
         let input = self
