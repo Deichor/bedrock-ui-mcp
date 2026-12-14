@@ -71,8 +71,8 @@ The same without an MCP client:
 
     jsonui-render render examples/forms --pack examples/pack --size pc-1080p --size android --out out
     jsonui-render interact examples/forms/harbor.json --pack examples/pack --do tap:trade --out out/tap
-    jsonui-render interact examples/forms/*.json --pack examples/pack --pack examples/press-pack \
-        --script examples/play/trade.json --out out/trade
+    jsonui-render interact examples/forms/harbor.json examples/forms/leave.json --pack examples/pack \
+        --pack examples/press-pack --script examples/play/trade.json --out out/trade
     jsonui-render render --control server_form.harbor_face --props '{"size": [200, 30], "$face": "textures/ui/harbor/plank"}' --pack examples/pack --out out
     jsonui-render controls --pack examples/pack
 
