@@ -32,7 +32,7 @@ def tool(function):
     def call(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except engine.EngineError as error:
+        except (engine.EngineError, OSError) as error:
             raise ToolError(str(error)) from error
 
     return server.tool()(call)
@@ -46,11 +46,13 @@ def _out(out: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=time.strftime("%H%M%S-"), dir=base))
 
 
-def _form_file(form: dict | str, out: Path, name: str = "form") -> str:
-    """The engine reads files; a form given as JSON is written next to its picture."""
+def _form_file(form: dict | str, out: Path, name: str = "") -> str:
+    """The engine reads files and names a form after its file; a form given as JSON is written next to its picture."""
     if isinstance(form, str) and not form.lstrip().startswith("{"):
-        return form
-    path = out / f"{name}.json"
+        if name in ("", Path(form).stem):
+            return form
+        form = Path(form).read_text(encoding="utf-8-sig")
+    path = out / f"{name or 'form'}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(form if isinstance(form, str) else json.dumps(form), encoding="utf-8")
     return str(path)
@@ -198,7 +200,11 @@ def interact(form: dict | str, packs: list[str], actions: list[str], size: str =
     Other arguments as in render_form.
     """
     folder = _out(out)
-    forms = [_form_file(form, folder), *(_form_file(f, folder, name) for name, f in (other_forms or {}).items())]
+    forms = [_form_file(form, folder)]
+    for name, other in (other_forms or {}).items():
+        if name == Path(forms[0]).stem:
+            raise ToolError(f"other_forms: {name!r} is already the name of the first form")
+        forms.append(_form_file(other, folder, name))
     script = {"next": next_forms or {}, "server_delay_ms": server_delay_ms}
     if frames_ms is not None:
         script["frames"] = frames_ms

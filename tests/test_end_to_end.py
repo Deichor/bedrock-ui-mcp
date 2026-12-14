@@ -160,9 +160,9 @@ def test_a_custom_form_is_filled_in(tmp_path):
 
 def test_a_flow_follows_the_answers(tmp_path):
     played = play(tmp_path, "harbor", ["tap:trade", "wait:600", "tap:1", "wait:600", "close"],
-                  other_forms={"leave": str(FORMS / "leave.json")},
-                  next_forms={"harbor": [{"answer": 1, "open": "leave"}], "leave": [{"answer": False, "open": "harbor"}]})
-    assert [(a["form"], a["answer"]) for a in played["answers"]] == [("harbor", 1), ("leave", False), ("harbor", None)]
+                  other_forms={"sure": str(FORMS / "leave.json")},
+                  next_forms={"harbor": [{"answer": 1, "open": "sure"}], "sure": [{"answer": False, "open": "harbor"}]})
+    assert [(a["form"], a["answer"]) for a in played["answers"]] == [("harbor", 1), ("sure", False), ("harbor", None)]
     assert played["final_answer"]["cancel_reason"] == "UserClosed" and played["open_at_end"] is None
 
 
