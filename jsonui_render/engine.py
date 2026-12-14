@@ -65,10 +65,14 @@ def render(forms: Iterable[str], packs: Iterable[str], out: Path, sizes: Iterabl
     return run(args, on_line)
 
 
-def interact(form: str, packs: Iterable[str], out: Path, actions: Iterable[str], size: str,
-             touch: bool = False, rules: str = "all") -> dict:
-    args = ["interact", *_common(packs, rules, out), "--form", form, "--size", size]
+def interact(forms: Iterable[str], packs: Iterable[str], out: Path, actions: Iterable[str], size: str,
+             touch: bool = False, rules: str = "all", script: Path | None = None) -> dict:
+    """Opens the first form; `script` is a file as engine/src/interact/script.rs reads it."""
+    args = ["interact", *_common(packs, rules, out), "--size", size]
+    args += [a for f in forms for a in ("--form", f)]
     args += [a for action in actions for a in ("--do", action)]
+    if script:
+        args += ["--script", str(script)]
     if touch:
         args.append("--touch")
     return run(args)[-1]

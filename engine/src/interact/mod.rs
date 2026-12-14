@@ -1,132 +1,258 @@
-//! Taps and scrolls on an open form. Interface: `Action::parse` reads one script step, `run` plays a
-//! script on a client whose form was just opened, writes the frames and returns what happened.
+//! Plays a script on a form the way the Bedrock client answers it, and follows the forms it opens.
 //!
-//! Steps: `tap:TARGET` and `scroll:LINES@TARGET` (positive scrolls down); see target.rs for TARGET.
+//! `script` is what a script can say, `target` finds what a step points at, `input` feeds Cinnabar,
+//! `session` decides when forms answer, leave and open, `exit` times the leaving and `record`
+//! saves the pictures.
 
+mod exit;
 mod input;
+mod record;
+mod script;
+mod session;
 mod target;
 
 use std::path::Path;
 
-use client_ui::ui_runtime::forms::engine_input::PointerButtons;
+use semantic_input::KeyboardKey;
 use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::forms::Form;
+use crate::rules::Rules;
+use record::Recorder;
+pub use script::Script;
+use script::Action;
+use session::{Answer, Session};
 
-#[derive(Debug, PartialEq)]
-pub enum Action {
-    Tap(String),
-    Scroll { lines: f32, at: String },
-}
+/// Longest wait for a form that an answer opened.
+const FORM_WAIT_MS: u64 = 10_000;
+/// How often a waiting or dragging player acts.
+const MOVE_MS: u64 = 20;
 
-pub struct Options {
-    /// Touch instead of mouse.
-    pub touch: bool,
-}
-
-impl Action {
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let bad = || format!("action {text:?}: use tap:TARGET or scroll:LINES@TARGET");
-        match text.split_once(':') {
-            Some(("tap", target)) if !target.is_empty() => Ok(Self::Tap(target.into())),
-            Some(("scroll", rest)) => {
-                let (lines, at) = rest.split_once('@').ok_or_else(bad)?;
-                Ok(Self::Scroll { lines: lines.parse().map_err(|_| bad())?, at: at.into() })
-            }
-            _ => Err(bad()),
+/// Opens the first of `forms`, plays `script`, and writes the frames into `dir`. The other forms
+/// are the ones `script.next` can open.
+pub fn run(client: &mut Client, forms: &[Form], script: &Script, rules: &Rules, dir: &Path) -> Result<Value, String> {
+    let actions = script.actions.iter().map(|text| Action::parse(text)).collect::<Result<Vec<_>, _>>()?;
+    let first = forms.first().ok_or("no form to open")?;
+    let named = |name: &str| {
+        let known = || forms.iter().map(|form| form.name.as_str()).collect::<Vec<_>>().join(", ");
+        forms.iter().find(|form| form.name == name).ok_or_else(|| format!("no form named {name:?}; there are: {}", known()))
+    };
+    for (from, rules) in &script.next {
+        named(from)?;
+        for next in rules {
+            named(&next.open)?;
         }
     }
+    // Every form's textures load before the clock starts, so none pops in on the way.
+    client.presentation.set_touch_forms(script.touch);
+    for form in forms {
+        client.open(&form.json)?;
+        client.warm();
+    }
+    let route = |answer: &Answer, form: &Form| {
+        let value = answer.value();
+        let next = script.next.get(&answer.form)?.iter().find(|next| next.matches(value.as_ref(), form))?;
+        Some((script.server_delay_ms, named(&next.open).ok()?))
+    };
+    let mut player = Player {
+        session: Session::open(client, rules, script.touch, first, Box::new(route))?,
+        recorder: Recorder::new(dir, script.animation.as_ref()),
+        next_film: None,
+    };
+    player.session.advance(Client::SETTLE_MS)?;
+    if player.session.client.layout().is_none() {
+        return Err("the form drew nothing: the engine has no template for it".into());
+    }
+    player.next_film = player.recorder.step_ms().map(|_| player.session.now);
+    player.film()?;
+    player.shoot("open")?;
+    let (mut steps, mut error) = (Vec::new(), None);
+    for (number, (text, action)) in (1..).zip(script.actions.iter().zip(&actions)) {
+        let mut step = json!({"action": text, "at_ms": player.time()});
+        let done = player.step(number, action, &script.frames);
+        match done {
+            Ok(did) => step["did"] = did,
+            Err(reason) => {
+                error = Some(format!("step {number} ({text}): {reason}"));
+                step["error"] = json!(reason);
+            }
+        }
+        steps.push(step);
+        if error.is_some() {
+            break;
+        }
+    }
+    // The last answer's exit plays out, so the last frame shows where the script ended.
+    while !player.session.is_open() && !player.session.is_over() {
+        player.advance(player.session.now + MOVE_MS)?;
+    }
+    player.shoot("end")?;
+    let (frames, animation) = player.recorder.finish()?;
+    let session = player.session;
+    let answers: Vec<Value> = session.answers.iter().cloned().map(from_first_step).collect();
+    Ok(json!({
+        "error": error,
+        "touch": script.touch,
+        "steps": steps,
+        "events": session.events.iter().cloned().map(from_first_step).collect::<Vec<_>>(),
+        "answers": answers,
+        "final_answer": answers.last(),
+        "open_at_end": session.is_open().then_some(&session.form.name),
+        "frames": frames,
+        "animation": animation,
+    }))
 }
 
-/// Frames written so far, in order.
-struct Frames<'a> {
-    dir: &'a Path,
-    files: Vec<Value>,
+/// `event` with its time counted from the first step, as the report counts.
+fn from_first_step(mut event: Value) -> Value {
+    let at = event["at_ms"].as_u64().unwrap_or_default();
+    event["at_ms"] = json!(at.saturating_sub(Client::SETTLE_MS));
+    event
 }
 
-impl Frames<'_> {
-    fn save(&mut self, client: &mut Client, label: &str, now: u64) -> Result<(), String> {
-        let path = self.dir.join(format!("{:02}-{label}.png", self.files.len()));
-        client.frame(now)?.save(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        self.files.push(json!({"at_ms": now, "label": label, "png": path}));
+struct Player<'a> {
+    session: Session<'a>,
+    recorder: Recorder,
+    /// When the next animation picture is due.
+    next_film: Option<u64>,
+}
+
+impl Player<'_> {
+    /// Milliseconds since the first step.
+    fn time(&self) -> u64 {
+        self.session.now - Client::SETTLE_MS
+    }
+
+    fn shoot(&mut self, label: &str) -> Result<(), String> {
+        let picture = self.session.picture()?;
+        self.recorder.save(&picture, label, self.time())
+    }
+
+    fn film(&mut self) -> Result<(), String> {
+        if let (Some(due), Some(step)) = (self.next_film, self.recorder.step_ms())
+            && due <= self.session.now
+        {
+            let picture = self.session.picture()?;
+            self.recorder.film(&picture);
+            self.next_film = Some(due + step);
+        }
         Ok(())
     }
-}
 
-/// A tap is: down, held 80 ms, up; with frames during it and for 300 ms after.
-pub fn run(
-    client: &mut Client,
-    form: &Form,
-    script: &[Action],
-    options: &Options,
-    dir: &Path,
-) -> Result<Value, String> {
-    let mut frames = Frames { dir, files: Vec::new() };
-    let _ = client.settled()?;
-    let mut now = Client::SETTLE_MS;
-    frames.save(client, "open", now)?;
-    let mut steps = Vec::new();
-    for (n, action) in script.iter().enumerate() {
-        if !client.has_form() {
-            steps.push(json!({"action": format!("{action:?}"), "skipped": "the form is closed"}));
-            continue;
+    fn advance(&mut self, until: u64) -> Result<(), String> {
+        while self.session.now < until {
+            self.session.advance(self.next_film.map_or(until, |due| due.min(until)))?;
+            self.film()?;
         }
-        let n = n + 1;
-        match action {
-            Action::Scroll { lines, at } => {
-                let point = target::point(client, form, at)?;
-                client.wheel(point, *lines, now);
-                for _ in 0..4 {
-                    now += 50;
-                    frames.save(client, &format!("{n}-scroll"), now)?;
-                }
-                steps.push(json!({"action": "scroll", "target": at, "lines": lines, "at": point}));
+        Ok(())
+    }
+
+    /// Saves a frame at each of `frames` after `start`, and lifts the press at `lift`.
+    fn play(&mut self, start: u64, frames: &[u64], lift: Option<u64>, label: &str) -> Result<(), String> {
+        let frames = frames.iter().map(|at| (start + at, false));
+        // A frame due at the lift shows the moment before it.
+        let mut times: Vec<(u64, bool)> = frames.chain(lift.map(|at| (start + at, true))).collect();
+        times.sort_unstable();
+        for (at, lifts) in times {
+            self.advance(at)?;
+            if lifts { self.session.release()? } else { self.shoot(label)? }
+        }
+        Ok(())
+    }
+
+    /// Lets an answered form leave and the next one open before input goes on.
+    fn wait_for_form(&mut self) -> Result<(), String> {
+        let limit = self.session.now + FORM_WAIT_MS;
+        while !self.session.is_open() {
+            if self.session.is_over() || self.session.now >= limit {
+                return Err("no form is open; list what an answer opens under \"next\"".into());
             }
-            Action::Tap(at) => {
-                let point = target::point(client, form, at)?;
-                let before = target::checked(client);
-                let down = PointerButtons { pressed: true, released: false, held: true };
-                client.pointer(point, down, vec![true], options.touch, now);
-                let sent_on_down = client.take_answers();
-                frames.save(client, &format!("{n}-down"), now)?;
-                for _ in 0..4 {
-                    now += 20;
-                    let held = PointerButtons { pressed: false, released: false, held: true };
-                    client.pointer(point, held, Vec::new(), options.touch, now);
-                    frames.save(client, &format!("{n}-held"), now)?;
-                }
-                let up = PointerButtons { pressed: false, released: true, held: false };
-                client.pointer(point, up, vec![false], options.touch, now);
-                let sent_on_up = client.take_answers();
-                for after in [0, 50, 100, 150, 300] {
-                    if client.has_form() {
-                        frames.save(client, &format!("{n}-up"), now + after)?;
+            self.advance(self.session.now + MOVE_MS)?;
+        }
+        Ok(())
+    }
+
+    fn aim(&self, target: &str) -> Result<target::Aim, String> {
+        target::aim(self.session.client, self.session.form, target)
+    }
+
+    fn step(&mut self, number: usize, action: &Action, frames: &[u64]) -> Result<Value, String> {
+        if !matches!(action, Action::Wait(_) | Action::Frame(_)) {
+            self.wait_for_form()?;
+        }
+        let start = self.session.now;
+        let label = |what: &str| format!("{number}-{what}");
+        Ok(match action {
+            Action::Tap { at, hold_ms } => {
+                let aim = self.aim(at)?;
+                let before = target::checked(self.session.client);
+                self.session.press(aim.at)?;
+                self.play(start, frames, Some(*hold_ms), &label("tap"))?;
+                let after = target::checked(self.session.client);
+                json!({"at": aim.at, "control": aim.control, "checked_before": before, "checked_after": after})
+            }
+            Action::Scroll { lines, at } => {
+                let at = match at {
+                    Some(target) => self.aim(target)?.at,
+                    None => self.session.client.gui().ok_or("no form on screen")?.0.map(|side| side / 2.0),
+                };
+                self.session.scroll(at, *lines)?;
+                self.play(start, frames, None, &label("scroll"))?;
+                json!({"at": at})
+            }
+            Action::Drag { by, from, ms } => {
+                let aim = self.aim(from)?;
+                self.session.press(aim.at)?;
+                let moves = (ms / MOVE_MS).max(1);
+                for part in 1..=moves {
+                    let share = part as f64 / moves as f64;
+                    self.session.drag_to([aim.at[0] + by[0] * share, aim.at[1] + by[1] * share]);
+                    self.advance(start + ms * part / moves)?;
+                    if part == moves.div_ceil(2) {
+                        self.shoot(&label("drag"))?;
                     }
                 }
-                now += 300;
-                steps.push(json!({
-                    "action": "tap", "target": at, "at": point,
-                    "sent_on_down": sent_on_down, "sent_on_up": sent_on_up,
-                    "form_open_after": client.has_form(),
-                    "checked_before": before, "checked_after": target::checked(client),
-                }));
+                self.session.release()?;
+                self.play(self.session.now, frames, None, &label("drag"))?;
+                json!({"at": aim.at, "control": aim.control})
             }
-        }
+            Action::Wait(ms) => {
+                self.advance(start + ms)?;
+                Value::Null
+            }
+            Action::Type(text) => {
+                for letter in text.chars() {
+                    self.session.key(KeyboardKey::Unidentified, Some(letter.to_string()))?;
+                }
+                self.shoot(&label("type"))?;
+                Value::Null
+            }
+            Action::Key(name) => {
+                self.session.key(key(name)?, None)?;
+                self.play(start, frames, None, &label(name))?;
+                Value::Null
+            }
+            Action::Frame(name) => {
+                self.shoot(name)?;
+                Value::Null
+            }
+        })
     }
-    Ok(json!({"steps": steps, "frames": frames.files}))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_actions() {
-        assert_eq!(Action::parse("tap:2"), Ok(Action::Tap("2".into())));
-        assert_eq!(Action::parse("scroll:3@10,20"), Ok(Action::Scroll { lines: 3.0, at: "10,20".into() }));
-        for bad in ["tap", "tap:", "scroll:3", "scroll:x@1", "jump:1"] {
-            assert!(Action::parse(bad).is_err(), "{bad}");
-        }
-    }
+fn key(name: &str) -> Result<KeyboardKey, String> {
+    const KEYS: [(&str, KeyboardKey); 8] = [
+        ("esc", KeyboardKey::Escape),
+        ("enter", KeyboardKey::Enter),
+        ("tab", KeyboardKey::Tab),
+        ("up", KeyboardKey::ArrowUp),
+        ("down", KeyboardKey::ArrowDown),
+        ("left", KeyboardKey::ArrowLeft),
+        ("right", KeyboardKey::ArrowRight),
+        ("backspace", KeyboardKey::Backspace),
+    ];
+    KEYS.iter().find(|(known, _)| *known == name).map(|(_, key)| *key).ok_or_else(|| {
+        format!("unknown key {name:?}; known: {}", KEYS.map(|(known, _)| known).join(", "))
+    })
 }

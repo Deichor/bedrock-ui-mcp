@@ -46,11 +46,11 @@ def _out(out: str) -> Path:
     return Path(tempfile.mkdtemp(prefix=time.strftime("%H%M%S-"), dir=base))
 
 
-def _form_file(form: dict | str, out: Path) -> str:
+def _form_file(form: dict | str, out: Path, name: str = "form") -> str:
     """The engine reads files; a form given as JSON is written next to its picture."""
     if isinstance(form, str) and not form.lstrip().startswith("{"):
         return form
-    path = out / "form.json"
+    path = out / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(form if isinstance(form, str) else json.dumps(form), encoding="utf-8")
     return str(path)
@@ -178,16 +178,36 @@ def list_controls(packs: list[str], contains: str = "", vanilla: bool = False) -
 
 @tool
 def interact(form: dict | str, packs: list[str], actions: list[str], size: str = "pc-1080p", touch: bool = False,
-             rules: str = "all", out: str = "") -> list:
-    """Open a form, tap and scroll it, and see what the client draws and sends. Returns the last frame and a report.
+             rules: str = "all", out: str = "", frames_ms: list[int] | None = None, animation: bool = False,
+             other_forms: dict[str, dict | str] | None = None, next_forms: dict[str, list[dict]] | None = None,
+             server_delay_ms: int = 0) -> list:
+    """Open a form, play it like a player and see what the client draws and sends. Returns the last frame and a report.
 
-    `actions`, in order: "tap:TARGET" or "scroll:LINES@TARGET" (positive scrolls down). TARGET is an index into
-    the form's buttons or elements, an id from the form file, a button's exact text, or "x,y" in GUI px.
-    The report's "interaction" lists each step with the answers sent, and every frame's file.
+    `actions`, in order: tap:TARGET, hold:MS@TARGET, scroll:LINES[@TARGET] (positive scrolls down),
+    drag:DX,DY@TARGET (a slider, or a finger scrolling a list), wait:MS, type:TEXT (tap the text box first),
+    key:NAME (esc, enter, tab, up, down, left, right, backspace), close (the same as key:esc), frame:NAME.
+    TARGET is an id from the form file, an index into the form's buttons or elements, a button's exact text, a
+    control's name, any text on screen, or "x,y" in GUI px. android and iphone always use touch.
+    `frames_ms`: when to save frames after each tap, scroll, drag or key. `animation`: also save the run as a GIF.
+    To walk through several forms, give the ones that can open in `other_forms` by name and say when in
+    `next_forms`: form name -> a list of {"open": NAME} with any of "answer" (the whole answer), "element" and "is"
+    (one value of a custom form), or "closed": true. The first match opens. The first form's name is its file name
+    without extension, or "form" when given as JSON.
+    The report's "interaction" has the steps, the sounds and answers with their times, "final_answer" (its "raw" is
+    the exact text sent, null when the form was closed) and every frame's file.
     Other arguments as in render_form.
     """
     folder = _out(out)
-    line = engine.interact(_form_file(form, folder), packs, folder, actions, size, touch, rules)
+    forms = [_form_file(form, folder), *(_form_file(f, folder, name) for name, f in (other_forms or {}).items())]
+    script = {"next": next_forms or {}, "server_delay_ms": server_delay_ms}
+    if frames_ms is not None:
+        script["frames"] = frames_ms
+    if animation:
+        script["animation"] = {}
+    path = folder / "script.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(script), encoding="utf-8")
+    line = engine.interact(forms, packs, folder, actions, size, touch, rules, path)
     report = _report(line["report"])
     return [_preview(report["interaction"]["frames"][-1]["png"]), _compact(report)]
 

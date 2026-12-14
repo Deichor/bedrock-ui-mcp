@@ -31,9 +31,12 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--size", action="append", help="repeat for more sizes (default: pc-1080p)")
     r.add_argument("--only", action="append", default=[], help="form names, comma separated; a* matches a prefix")
 
-    i = commands.add_parser("interact", help="tap and scroll one form")
-    i.add_argument("form")
-    i.add_argument("--do", action="append", required=True, metavar="ACTION", help="tap:TARGET or scroll:LINES@TARGET; repeat")
+    i = commands.add_parser("interact", help="tap, scroll and type on a form, and follow the forms it opens")
+    i.add_argument("forms", nargs="+", help="the form to open first, then the ones its answers can open")
+    i.add_argument("--do", action="append", default=[], metavar="ACTION",
+                   help="tap:TARGET, hold:MS@TARGET, scroll:LINES[@TARGET], drag:DX,DY@TARGET, wait:MS, type:TEXT, key:NAME, "
+                        "close or frame:NAME; repeat")
+    i.add_argument("--script", type=Path, help="JSON with actions, frames, animation, next, server_delay_ms, touch")
     i.add_argument("--size", default="pc-1080p")
     i.add_argument("--touch", action="store_true")
 
@@ -76,7 +79,7 @@ def _run(args: argparse.Namespace) -> None:
         print(setup.describe(setup.read_state(cache())))
     elif args.command == "rules":
         for rule in engine.rules():
-            print(f"{rule['id']}\n  {rule['what']}\n  Evidence: {rule['evidence']}")
+            print(f"{rule['id']}{'' if rule['in_all'] else ' (not in all)'}\n  {rule['what']}\n  Evidence: {rule['evidence']}")
     elif args.command == "controls":
         found = engine.controls(args.pack, args.filter, args.vanilla)
         for control in found["controls"]:
@@ -93,6 +96,6 @@ def _run(args: argparse.Namespace) -> None:
         if any("error" in line for line in lines):
             sys.exit(1)
     elif args.command == "interact":
-        done = engine.interact(args.form, args.pack, args.out, args.do, args.size, args.touch, args.rules)
+        done = engine.interact(args.forms, args.pack, args.out, args.do, args.size, args.touch, args.rules, args.script)
         report = json.loads(Path(done["report"]).read_text(encoding="utf-8"))
         print(json.dumps(report["interaction"], indent=2))

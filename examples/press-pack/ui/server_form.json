@@ -1,0 +1,59 @@
+{
+  "namespace": "server_form",
+
+  // Laid over examples/pack. Form buttons answer on the press, so the press has to be shown while the
+  // form leaves: the row is a toggle that stays on, and the form stays drawn 0.15 s for it.
+  "third_party_server_screen@common.base_screen": {
+    "$screen_content": "server_form.main_screen_content",
+    "button_mappings": [
+      {"from_button_id": "button.menu_cancel", "to_button_id": "button.menu_exit", "mapping_type": "global"}
+    ],
+    "$screen_animations": ["@server_form.hold"],
+    "$background_animations": ["@server_form.hold"]
+  },
+
+  "hold": {
+    "anim_type": "offset",
+    "from": [0, 0],
+    "to": [0, 0],
+    "duration": 0.15,
+    "play_event": "screen.exit_pop",
+    "end_event": "screen.exit_end"
+  },
+
+  "harbor_row": {
+    "type": "panel",
+    "size": ["100%", 30],
+    "controls": [
+      {
+        "up@server_form.harbor_face": {
+          "$face": "textures/ui/harbor/plank",
+          "size": ["100%", 26],
+          "bindings": [
+            {"binding_type": "view", "source_control_name": "press", "source_property_name": "(not #toggle_state)", "target_property_name": "#visible"}
+          ]
+        }
+      },
+      {
+        "down@server_form.harbor_face": {
+          "$face": "textures/ui/harbor/plank_pressed",
+          "size": ["100%", 26],
+          "offset": [0, 3],
+          "anims": ["@server_form.sink"],
+          "bindings": [
+            {"binding_type": "view", "source_control_name": "press", "source_property_name": "#toggle_state", "target_property_name": "#visible"}
+          ]
+        }
+      },
+      {
+        "press@common_toggles.toggle_visuals": {
+          "$toggle_name": "press",
+          "toggle_name": "press",
+          "type": "toggle",
+          "size": ["100%", 26],
+          "layer": 5
+        }
+      }
+    ]
+  }
+}

@@ -16,3 +16,6 @@ They are applied in name order:
 | `0002-form-report-access` | lets the report read missing textures and control counts |
 | `0003-more-server-texture-pages` | packs with many 4K textures did not fit and drew nothing |
 | `0004-smooth-label-lines` | hook for the `smooth-line-pitch` rule |
+| `0010-latch-toggles` | a toggle bound `once` forgot its tap on the next frame, so menus that show a press with one never did |
+| `0011-form-interaction-access` | lets `interact` decide when a press answers and read the form's animations |
+| `0012-touch-forms` | builds a pack's touch branches on phone screens, where lists scroll by dragging |

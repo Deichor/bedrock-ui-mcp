@@ -1,12 +1,13 @@
 //! jsonui-render render   --pack P... --form F... --out DIR [--size S]... [--only a,b*] [--rules R]
 //!                        [--control NAMESPACE.NAME [--props JSON]]
 //!   --control draws only that control, with the form as its data and the properties in JSON set on it.
-//! jsonui-render interact --pack P... --form F --out DIR --do ACTION... [--size S] [--touch] [--rules R]
+//! jsonui-render interact --pack P... --form F... --out DIR --do ACTION... [--script FILE] [--size S] [--touch] [--rules R]
+//!   opens the first form; the script's "next" can open the others.
 //! jsonui-render controls --pack P... [--filter TEXT] [--vanilla]
 //! jsonui-render rules
 //!
 //! P: pack folder or .mcpack/.zip, lowest first. F: form file or a folder of them (see forms.rs).
-//! S: see screen.rs. R: see rules/mod.rs. ACTION: see interact/mod.rs.
+//! S: see screen.rs. R: see rules/mod.rs. ACTION, FILE: see interact/script.rs.
 
 use std::path::PathBuf;
 
@@ -14,11 +15,11 @@ use serde_json::{Value, json};
 
 use crate::controls::Controls;
 use crate::forms::Form;
+use crate::interact::Script;
 use crate::packs::Pack;
 use crate::render::{self, Scene};
-use crate::rules::Rules;
+use crate::rules::{self, Rules};
 use crate::screen::Screen;
-use crate::{interact, rules};
 
 struct Args {
     packs: Vec<PathBuf>,
@@ -33,6 +34,7 @@ struct Args {
     props: Value,
     filter: String,
     vanilla: bool,
+    script: Option<PathBuf>,
 }
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -49,6 +51,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         props: json!({}),
         filter: String::new(),
         vanilla: false,
+        script: None,
     };
     while let Some(flag) = it.next() {
         match flag.as_str() {
@@ -77,6 +80,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--filter" => a.filter = value,
             "--do" => a.actions.push(value),
+            "--script" => a.script = Some(value.into()),
             other => return Err(format!("unknown flag {other}")),
         }
     }
@@ -105,14 +109,11 @@ pub fn run() -> Result<(), String> {
             render::all(&scene(&args)?, &forms(&args)?, &screens, &out(&args)?)
         }
         "interact" => {
-            let forms = forms(&args)?;
-            let [form] = forms.as_slice() else {
-                return Err(format!("interact takes one form, got {}", forms.len()));
-            };
-            let script = args.actions.iter().map(|a| interact::Action::parse(a)).collect::<Result<Vec<_>, _>>()?;
             let screen = Screen::parse(&args.sizes[0])?;
-            let options = interact::Options { touch: args.touch };
-            render::interaction(&scene(&args)?, form, &screen, &script, &options, &out(&args)?)
+            let mut script = args.script.as_deref().map(Script::load).transpose()?.unwrap_or_default();
+            script.touch |= args.touch || screen.touch;
+            script.actions.extend(args.actions.iter().cloned());
+            render::interaction(&scene(&args)?, &forms(&args)?, &screen, &script, &out(&args)?)
         }
         "" => Err("no command; see engine/src/cli.rs".into()),
         other => Err(format!("unknown command {other}")),

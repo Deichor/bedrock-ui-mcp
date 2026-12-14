@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::forms::Form;
-use crate::interact::{self, Action, Options};
+use crate::interact::{self, Script};
 use crate::packs::Pack;
 use crate::report;
 use crate::rules::{Hit, Rules};
@@ -61,20 +61,20 @@ fn one(scene: &Scene, client: &mut Client, form: &Form, screen: &Screen, dir: &P
     Ok(json!({"form": form.name, "screen": screen.name, "png": png, "report": json}))
 }
 
-/// Plays a script on one form; its frames and `report.json` go to `out`.
+/// Plays a script on the first form; its frames and `report.json` go to `out`.
 pub fn interaction(
     scene: &Scene,
-    form: &Form,
+    forms: &[Form],
     screen: &Screen,
-    script: &[Action],
-    options: &Options,
+    script: &Script,
     out: &Path,
 ) -> Result<(), String> {
     let mut client = scene.client(screen)?;
-    client.open(&form.json)?;
-    let steps = interact::run(&mut client, form, script, options, out)?;
+    let played = interact::run(&mut client, forms, script, &scene.rules, out)?;
+    // The report describes the form that is open when the script ends.
+    let form = forms.iter().find(|form| played["open_at_end"] == form.name.as_str()).unwrap_or(&forms[0]);
     let mut all = scene.report(&client, form, screen);
-    all["interaction"] = steps;
+    all["interaction"] = played;
     let path = out.join("report.json");
     write(&path, &all)?;
     println!("{}", json!({"form": form.name, "screen": screen.name, "report": path}));

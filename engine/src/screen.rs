@@ -6,8 +6,11 @@ pub struct Screen {
     pub pixels: [u32; 2],
     /// None: Cinnabar's automatic desktop rule. A scale above the automatic one is lowered to it.
     pub gui_scale: Option<u8>,
+    /// Forms build the parts packs keep for touch screens.
+    pub touch: bool,
 }
 
+const TOUCH: &[&str] = &["android", "iphone"];
 const PRESETS: &[(&str, [u32; 2], Option<u8>)] = &[
     ("pc-1080p", [1920, 1080], None),
     ("pc-1440p", [2560, 1440], None),
@@ -21,7 +24,7 @@ const MAX_SIDE: u32 = 8192;
 impl Screen {
     pub fn parse(text: &str) -> Result<Self, String> {
         if let Some((name, pixels, gui_scale)) = PRESETS.iter().find(|p| p.0 == text) {
-            return Ok(Self { name: (*name).into(), pixels: *pixels, gui_scale: *gui_scale });
+            return Ok(Self { name: (*name).into(), pixels: *pixels, gui_scale: *gui_scale, touch: TOUCH.contains(name) });
         }
         let bad = || {
             let names: Vec<_> = PRESETS.iter().map(|p| p.0).collect();
@@ -35,7 +38,7 @@ impl Screen {
         };
         let (w, h) = dims.split_once('x').ok_or_else(bad)?;
         let side = |v: &str| v.parse::<u32>().ok().filter(|v| (1..=MAX_SIDE).contains(v)).ok_or_else(bad);
-        Ok(Self { name: text.replace('@', "-s"), pixels: [side(w)?, side(h)?], gui_scale: scale })
+        Ok(Self { name: text.replace('@', "-s"), pixels: [side(w)?, side(h)?], gui_scale: scale, touch: false })
     }
 }
 

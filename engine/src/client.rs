@@ -21,6 +21,7 @@ pub struct Client {
     pixels: [u32; 2],
     form_id: u32,
     sequence: u64,
+    empty: Option<RgbaImage>,
 }
 
 impl Client {
@@ -32,16 +33,11 @@ impl Client {
             pack_harness::engine_presentation().ok_or("the vanilla assets are missing; run setup again")?;
         presentation.set_server_ui_pack(&packs::server_ui_pack(packs));
         presentation.set_gui_scale_preference(screen.gui_scale);
+        presentation.set_touch_forms(screen.touch);
         let mut runtime = pack_harness::menu_runtime();
         runtime.set_session_glyphs(Some(fonts::glyphs(packs, smooth)));
-        Ok(Self {
-            runtime,
-            presentation,
-            player: PlayerState::new(1),
-            pixels: screen.pixels,
-            form_id: 100,
-            sequence: 0,
-        })
+        let (player, pixels) = (PlayerState::new(1), screen.pixels);
+        Ok(Self { runtime, presentation, player, pixels, form_id: 100, sequence: 0, empty: None })
     }
 
     /// Opens a form on a fresh session, keeping the loaded packs.
@@ -81,16 +77,37 @@ impl Client {
         Ok(snapshot::rasterize(&input))
     }
 
+    /// Builds the frame at `now_ms` without drawing it.
+    pub fn build(&mut self, now_ms: u64) -> Result<(), String> {
+        let built = self.presentation.build(&self.player, &self.runtime, now_ms, self.pixels, dpi());
+        built.map(drop).map_err(|e| format!("build frame: {e:?}"))
+    }
+
+    /// The screen without a form.
+    pub fn empty(&mut self) -> Result<RgbaImage, String> {
+        if let Some(image) = &self.empty {
+            return Ok(image.clone());
+        }
+        let runtime = std::mem::replace(&mut self.runtime, pack_harness::menu_runtime());
+        let image = self.frame(0);
+        self.runtime = runtime;
+        Ok(self.empty.insert(image?).clone())
+    }
+
     /// Builds frames until textures load and entrances finish; the frame at `SETTLE_MS`.
     pub fn settled(&mut self) -> Result<RgbaImage, String> {
+        self.warm();
+        self.frame(Self::SETTLE_MS)
+    }
+
+    /// Builds frames until the open form's textures have loaded.
+    pub fn warm(&mut self) {
         const STEPS: u64 = 15;
         for step in 0..STEPS {
             // textures load on other threads after a build asks for them; rasterizing is the slow part
-            let now = step * Self::SETTLE_MS / STEPS;
-            let _ = self.presentation.build(&self.player, &self.runtime, now, self.pixels, dpi());
+            let _ = self.build(step * Self::SETTLE_MS / STEPS);
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
-        self.frame(Self::SETTLE_MS)
     }
 
     /// The open form's last layout: where everything is and what can be hit.
