@@ -56,13 +56,16 @@ def engine_files(root: Path) -> list[Path]:
 
 
 def read_state(cache: Cache) -> dict:
-    for _ in range(50):
+    for attempt in range(50):
         try:
             return json.loads(cache.state.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            break
+            # Windows: also seen for a moment while the file is being replaced
+            if attempt == 10 or not cache.home.exists():
+                break
         except (PermissionError, ValueError):
-            time.sleep(0.02)  # Windows: it is being replaced right now
+            pass
+        time.sleep(0.02)
     return {"state": "never run"}
 
 
